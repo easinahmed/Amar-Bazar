@@ -6,6 +6,8 @@ pub mod customers;
 pub mod dashboard;
 pub mod orders;
 pub mod reviews;
+pub mod settings;
+pub mod team;
 
 #[cfg(feature = "ssr")]
 pub(crate) fn err(msg: impl std::fmt::Display) -> leptos::prelude::ServerFnError {

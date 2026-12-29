@@ -347,7 +347,7 @@ pub struct CustomerStats {
 
 // ---------- users & reviews ----------
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct PublicUser {
     pub id: String,
@@ -359,6 +359,31 @@ pub struct PublicUser {
     pub role: String,
     pub is_active: bool,
     pub created_at: i64,
+    /// Staff email notification preferences (Settings page).
+    #[serde(default = "yes")]
+    pub notify_new_order: bool,
+    #[serde(default = "yes")]
+    pub notify_task: bool,
+    #[serde(default = "yes")]
+    pub notify_message: bool,
+}
+
+impl Default for PublicUser {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            full_name: String::new(),
+            email: String::new(),
+            phone: String::new(),
+            address: String::new(),
+            role: String::new(),
+            is_active: false,
+            created_at: 0,
+            notify_new_order: true,
+            notify_task: true,
+            notify_message: true,
+        }
+    }
 }
 
 impl PublicUser {
@@ -384,6 +409,160 @@ pub struct Review {
     pub created_at: i64,
 }
 
+// ---------- settings (payment gateways + shop) ----------
+
+/// Credential field keys per gateway, in display order. Values are stored server-side only;
+/// the client only ever sees them masked (see `mask_secret`).
+pub const GATEWAY_FIELDS: [(&str, &[&str]); 3] = [
+    ("bkash", &["app_key", "app_secret", "username", "password"]),
+    ("nagad", &["merchant_id", "merchant_number", "private_key", "pg_public_key"]),
+    ("sslcommerz", &["store_id", "store_password"]),
+];
+
+pub fn gateway_fields(gateway: &str) -> Option<&'static [&'static str]> {
+    GATEWAY_FIELDS.iter().find(|(g, _)| *g == gateway).map(|(_, f)| *f)
+}
+
+/// "••••1234" — last four characters only; empty stays empty.
+pub fn mask_secret(v: &str) -> String {
+    let v = v.trim();
+    if v.is_empty() {
+        return String::new();
+    }
+    let tail: String = v.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect();
+    format!("••••{tail}")
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct GatewaySettings {
+    pub enabled: bool,
+    /// sandbox | live
+    pub mode: String,
+    /// checkout | landing | nowhere
+    pub visibility: String,
+    /// Credential key -> value. Masked in anything sent to the client; on save an empty or
+    /// masked value means "keep the stored one".
+    pub credentials: BTreeMap<String, String>,
+    pub last_test_at: i64,
+    /// Human-readable result of the last test-connection attempt.
+    pub last_test_result: String,
+}
+
+impl Default for GatewaySettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            mode: "sandbox".into(),
+            visibility: "nowhere".into(),
+            credentials: BTreeMap::new(),
+            last_test_at: 0,
+            last_test_result: String::new(),
+        }
+    }
+}
+
+/// Single document (`_id` = "payment") in `payment_settings`.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct PaymentSettings {
+    #[serde(rename = "_id")]
+    pub id: String,
+    pub bkash: GatewaySettings,
+    pub nagad: GatewaySettings,
+    pub sslcommerz: GatewaySettings,
+    /// full | delivery_charge — pay the whole order online, or only the delivery charge.
+    pub pay_mode: String,
+    /// Minutes before an unpaid online order expires (10–1440).
+    pub unpaid_expiry_minutes: i64,
+    pub updated_at: i64,
+    pub updated_by: String,
+}
+
+impl Default for PaymentSettings {
+    fn default() -> Self {
+        Self {
+            id: "payment".into(),
+            bkash: GatewaySettings::default(),
+            nagad: GatewaySettings::default(),
+            sslcommerz: GatewaySettings::default(),
+            pay_mode: "full".into(),
+            unpaid_expiry_minutes: 60,
+            updated_at: 0,
+            updated_by: String::new(),
+        }
+    }
+}
+
+impl PaymentSettings {
+    pub fn gateway(&self, name: &str) -> Option<&GatewaySettings> {
+        match name {
+            "bkash" => Some(&self.bkash),
+            "nagad" => Some(&self.nagad),
+            "sslcommerz" => Some(&self.sslcommerz),
+            _ => None,
+        }
+    }
+    pub fn gateway_mut(&mut self, name: &str) -> Option<&mut GatewaySettings> {
+        match name {
+            "bkash" => Some(&mut self.bkash),
+            "nagad" => Some(&mut self.nagad),
+            "sslcommerz" => Some(&mut self.sslcommerz),
+            _ => None,
+        }
+    }
+    /// Copy with every credential masked — the only form that may reach the client.
+    pub fn masked(&self) -> Self {
+        let mut out = self.clone();
+        for g in [&mut out.bkash, &mut out.nagad, &mut out.sslcommerz] {
+            for v in g.credentials.values_mut() {
+                *v = mask_secret(v);
+            }
+        }
+        out
+    }
+}
+
+/// Single document (`_id` = "shop") in `shop_settings`: manual payment numbers + COD.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ShopSettings {
+    #[serde(rename = "_id")]
+    pub id: String,
+    pub manual_bkash_number: String,
+    pub manual_nagad_number: String,
+    pub manual_instructions: String,
+    #[serde(default = "yes")]
+    pub cod_enabled: bool,
+    pub cod_instructions: String,
+    pub updated_at: i64,
+    pub updated_by: String,
+}
+
+impl Default for ShopSettings {
+    fn default() -> Self {
+        Self {
+            id: "shop".into(),
+            manual_bkash_number: String::new(),
+            manual_nagad_number: String::new(),
+            manual_instructions: String::new(),
+            cod_enabled: true,
+            cod_instructions: String::new(),
+            updated_at: 0,
+            updated_by: String::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct GatewayTestResult {
+    pub gateway: String,
+    pub ok: bool,
+    pub message: String,
+    pub tested_at: i64,
+}
+
 /// Formats ৳1,940.
 pub fn tk(n: i64) -> String {
     let s = n.abs().to_string();
@@ -406,6 +585,18 @@ mod tests {
         assert_eq!(tk(0), "৳0");
         assert_eq!(tk(1940), "৳1,940");
         assert_eq!(tk(-50), "-৳50");
+    }
+
+    #[test]
+    fn secrets_are_masked() {
+        assert_eq!(mask_secret(""), "");
+        assert_eq!(mask_secret("  abc1234 "), "••••1234");
+        assert_eq!(mask_secret("xy"), "••••xy");
+        let mut p = PaymentSettings::default();
+        p.bkash.credentials.insert("app_secret".into(), "s3cr3t-value".into());
+        assert_eq!(p.masked().bkash.credentials["app_secret"], "••••alue");
+        assert_eq!(p.unpaid_expiry_minutes, 60);
+        assert!(ShopSettings::default().cod_enabled);
     }
 
     #[test]

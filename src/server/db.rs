@@ -29,6 +29,8 @@ pub const BRANDS: &str = "brands";
 pub const ORDERS: &str = "orders";
 pub const USERS: &str = "users";
 pub const REVIEWS: &str = "reviews";
+pub const PAYMENT_SETTINGS: &str = "payment_settings";
+pub const SHOP_SETTINGS: &str = "shop_settings";
 
 async fn index(db: &Database, col: &str, keys: Document, unique: bool) -> mongodb::error::Result<()> {
     let opts = IndexOptions::builder().unique(unique).build();

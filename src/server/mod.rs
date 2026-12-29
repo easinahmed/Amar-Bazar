@@ -6,4 +6,5 @@ pub mod db;
 pub mod orders;
 pub mod routes;
 pub mod seed;
+pub mod settings;
 pub mod stock;

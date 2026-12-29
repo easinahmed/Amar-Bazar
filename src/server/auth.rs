@@ -12,7 +12,11 @@ use std::sync::OnceLock;
 
 const SESSION_DAYS: i64 = 7;
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+fn yes() -> bool {
+    true
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UserDoc {
     #[serde(rename = "_id")]
@@ -24,8 +28,38 @@ pub struct UserDoc {
     pub address: String,
     pub role: String,
     pub is_active: bool,
+    /// Bumped on password change, role change, block and team removal: revokes every session.
     pub token_version: i64,
     pub created_at: i64,
+    /// When panel access was removed from the Team page (0 = never / restored).
+    pub removed_at: i64,
+    #[serde(default = "yes")]
+    pub notify_new_order: bool,
+    #[serde(default = "yes")]
+    pub notify_task: bool,
+    #[serde(default = "yes")]
+    pub notify_message: bool,
+}
+
+impl Default for UserDoc {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            full_name: String::new(),
+            email: String::new(),
+            password_hash: String::new(),
+            phone: String::new(),
+            address: String::new(),
+            role: String::new(),
+            is_active: false,
+            token_version: 0,
+            created_at: 0,
+            removed_at: 0,
+            notify_new_order: true,
+            notify_task: true,
+            notify_message: true,
+        }
+    }
 }
 
 impl UserDoc {
@@ -39,6 +73,9 @@ impl UserDoc {
             role: self.role.clone(),
             is_active: self.is_active,
             created_at: self.created_at,
+            notify_new_order: self.notify_new_order,
+            notify_task: self.notify_task,
+            notify_message: self.notify_message,
         }
     }
     pub fn is_staff(&self) -> bool {
@@ -49,6 +86,8 @@ impl UserDoc {
 #[derive(Serialize, Deserialize)]
 struct Claims {
     sub: String,
+    /// Token version; tokens issued before this claim existed count as version 0.
+    #[serde(default)]
     tv: i64,
     exp: usize,
 }

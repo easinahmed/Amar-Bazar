@@ -103,3 +103,21 @@ pub async fn change_password(current: String, new_password: String) -> Result<()
     start_session(&u);
     Ok(())
 }
+
+/// Renames the signed-in account only (Settings account card); phone/address untouched.
+#[server(input = Json)]
+pub async fn update_name(full_name: String) -> Result<PublicUser, ServerFnError> {
+    use crate::rules::clean;
+    use crate::server::auth::*;
+    use crate::server::db::{col, USERS};
+    let mut u = require_user().await?;
+    if full_name.trim().is_empty() {
+        return Err(super::err("Name is required"));
+    }
+    u.full_name = clean(&full_name, 100);
+    col::<UserDoc>(USERS)
+        .update_one(bson::doc! { "_id": &u.id }, bson::doc! { "$set": { "full_name": &u.full_name } })
+        .await
+        .map_err(super::db_err)?;
+    Ok(u.public())
+}

@@ -114,6 +114,9 @@ pub fn App() -> impl IntoView {
                     <Route path=StaticSegment("customers") view=crate::admin::Customers/>
                     <Route path=(StaticSegment("customers"), ParamSegment("id")) view=crate::admin::CustomerDetailPage/>
                     <Route path=StaticSegment("reviews") view=crate::admin::Reviews/>
+                    <Route path=StaticSegment("team") view=crate::admin::Team/>
+                    <Route path=StaticSegment("settings") view=crate::admin::SettingsPage/>
+                    <Route path=(StaticSegment("settings"), StaticSegment("payments")) view=crate::admin::PaymentSettingsPage/>
                 </ParentRoute>
                 <ParentRoute path=StaticSegment("") view=ShopLayout>
                     <Route path=StaticSegment("") view=HomePage/>

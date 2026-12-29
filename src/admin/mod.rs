@@ -7,6 +7,8 @@ mod dashboard;
 mod orders;
 mod products;
 mod reviews;
+mod settings;
+mod team;
 
 pub use catalog::{Brands, Categories};
 pub use customers::{CustomerDetailPage, Customers};
@@ -14,6 +16,8 @@ pub use dashboard::Dashboard;
 pub use orders::{OrderDetailPage, Orders};
 pub use products::{ProductEdit, Products};
 pub use reviews::Reviews;
+pub use settings::{PaymentSettingsPage, SettingsPage};
+pub use team::Team;
 
 use crate::api::auth::{login, logout, me};
 use crate::model::PublicUser;
@@ -202,14 +206,81 @@ pub fn ImagesField(images: Signal<Vec<String>>, set: Callback<Vec<String>>, fold
     }
 }
 
-const NAV: [(&str, &str, &str, &str); 7] = [
-    ("/admin", "Dashboard", "ড্যাশবোর্ড", "M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z"),
-    ("/admin/orders", "Orders", "অর্ডার", ic::BAG),
-    ("/admin/products", "Products", "পণ্য", "M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"),
-    ("/admin/categories", "Categories", "ক্যাটাগরি", "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"),
-    ("/admin/brands", "Brands", "ব্র্যান্ড", "M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01"),
-    ("/admin/customers", "Customers", "কাস্টমার", ic::USER),
-    ("/admin/reviews", "Reviews", "রিভিউ", "M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"),
+pub struct NavItem {
+    pub href: &'static str,
+    pub en: &'static str,
+    pub bn: &'static str,
+    pub icon: &'static str,
+    /// Hidden from moderators (and enforced again server-side).
+    pub admin_only: bool,
+}
+
+pub struct NavGroup {
+    pub en: &'static str,
+    pub bn: &'static str,
+    pub items: &'static [NavItem],
+}
+
+const fn item(href: &'static str, en: &'static str, bn: &'static str, icon: &'static str) -> NavItem {
+    NavItem { href, en, bn, icon, admin_only: false }
+}
+
+const fn admin_item(href: &'static str, en: &'static str, bn: &'static str, icon: &'static str) -> NavItem {
+    NavItem { href, en, bn, icon, admin_only: true }
+}
+
+/// Grouped like the original panel. Groups with no items yet (Marketing, Content,
+/// Operations) stay declared here and appear as their modules land.
+pub const NAV_GROUPS: &[NavGroup] = &[
+    NavGroup {
+        en: "Overview",
+        bn: "সারসংক্ষেপ",
+        items: &[item("/admin", "Dashboard", "ড্যাশবোর্ড", "M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z")],
+    },
+    NavGroup {
+        en: "Sales",
+        bn: "বিক্রয়",
+        items: &[
+            item("/admin/orders", "Orders", "অর্ডার", ic::BAG),
+            item("/admin/customers", "Customers", "কাস্টমার", ic::USER),
+        ],
+    },
+    NavGroup { en: "Marketing", bn: "মার্কেটিং", items: &[] },
+    NavGroup {
+        en: "Team",
+        bn: "টিম",
+        items: &[admin_item(
+            "/admin/team",
+            "Team",
+            "টিম",
+            "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
+        )],
+    },
+    NavGroup {
+        en: "Catalog",
+        bn: "ক্যাটালগ",
+        items: &[
+            item("/admin/products", "Products", "পণ্য", "M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"),
+            item("/admin/categories", "Categories", "ক্যাটাগরি", "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"),
+            item("/admin/brands", "Brands", "ব্র্যান্ড", "M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01"),
+            item("/admin/reviews", "Reviews", "রিভিউ", "M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"),
+        ],
+    },
+    NavGroup { en: "Content", bn: "কনটেন্ট", items: &[] },
+    NavGroup { en: "Operations", bn: "অপারেশন", items: &[] },
+    NavGroup {
+        en: "System",
+        bn: "সিস্টেম",
+        items: &[
+            item(
+                "/admin/settings",
+                "Settings",
+                "সেটিংস",
+                "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.9 2.9l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.9-2.9l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.9-2.9l.1.1a1.7 1.7 0 0 0 1.9.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.9 2.9l-.1.1a1.7 1.7 0 0 0-.3 1.9v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.4 1z",
+            ),
+            admin_item("/admin/settings/payments", "Payments", "পেমেন্ট", "M2 8.5h20M2 6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM6 15h4"),
+        ],
+    },
 ];
 
 #[component]
@@ -261,9 +332,14 @@ fn LangSwitch() -> impl IntoView {
 fn Shell(user: PublicUser) -> impl IntoView {
     let me = expect_context::<MeResource>();
     let path = use_location().pathname;
+    let is_admin = user.role == "admin";
+    let visible = move |i: &NavItem| !i.admin_only || is_admin;
+    // Longest matching href wins, so /admin/settings/payments does not also light up Settings.
     let active = move |href: &str| {
         let p = path.get();
-        if href == "/admin" { p == "/admin" || p == "/admin/" } else { p.starts_with(href) }
+        let matches = |h: &str| p == h || (h != "/admin" && p.starts_with(&format!("{h}/")));
+        matches(href)
+            && !NAV_GROUPS.iter().flat_map(|g| g.items.iter()).any(|i| i.href.len() > href.len() && matches(i.href))
     };
     let out = Action::new(|_: &()| logout());
     Effect::new(move |_| {
@@ -272,35 +348,61 @@ fn Shell(user: PublicUser) -> impl IntoView {
         }
     });
     let l = expect_context::<Lang>().0;
-    let links = move |mobile: bool| {
-        NAV.iter()
-            .map(|(href, en, bn, d)| {
-                let href = *href;
-                let cls = move || match (active(href), mobile) {
-                    (true, false) => "flex items-center gap-3 bg-white/10 px-3 py-2 text-sm font-semibold text-white",
-                    (false, false) => "flex items-center gap-3 px-3 py-2 text-sm text-white/75 hover:bg-white/5 hover:text-white",
-                    (true, true) => "shrink-0 bg-brand px-3 py-1.5 text-xs font-semibold text-white",
-                    (false, true) => "shrink-0 bg-white px-3 py-1.5 text-xs font-semibold text-ink ring-1 ring-gray-200",
-                };
-                let (en, bn) = (*en, *bn);
-                view! {
-                    <A href=href attr:class=cls>
-                        {(!mobile).then(|| view! { <Icon d=d cls="w-5 h-5"/> })}
-                        <span>{move || if l.get() { bn } else { en }}</span>
-                    </A>
-                }
-            })
-            .collect_view()
+    let collapsed = RwSignal::new(false);
+    Effect::new(move |_| {
+        #[cfg(feature = "hydrate")]
+        if let Some(s) = window().local_storage().ok().flatten() {
+            collapsed.set(s.get_item("admin_sidebar").ok().flatten().as_deref() == Some("collapsed"));
+        }
+    });
+    let toggle = move |_| {
+        collapsed.update(|c| *c = !*c);
+        #[cfg(feature = "hydrate")]
+        if let Some(s) = window().local_storage().ok().flatten() {
+            let _ = s.set_item("admin_sidebar", if collapsed.get_untracked() { "collapsed" } else { "open" });
+        }
+    };
+    let link = move |i: &'static NavItem, mobile: bool| {
+        let href = i.href;
+        let cls = move || match (active(href), mobile) {
+            (true, false) => "flex items-center gap-3 bg-white/10 px-3 py-2 text-sm font-semibold text-white",
+            (false, false) => "flex items-center gap-3 px-3 py-2 text-sm text-white/75 hover:bg-white/5 hover:text-white",
+            (true, true) => "shrink-0 bg-brand px-3 py-1.5 text-xs font-semibold text-white",
+            (false, true) => "shrink-0 bg-white px-3 py-1.5 text-xs font-semibold text-ink ring-1 ring-gray-200",
+        };
+        view! {
+            <A href=href attr:class=cls attr:title=i.en>
+                {(!mobile).then(|| view! { <Icon d=i.icon cls="w-5 h-5 shrink-0"/> })}
+                <span class=move || if !mobile && collapsed.get() { "hidden" } else { "" }>{move || if l.get() { i.bn } else { i.en }}</span>
+            </A>
+        }
     };
     view! {
         <div class="flex min-h-screen">
-            <aside class="sticky top-0 hidden h-screen w-60 shrink-0 flex-col bg-forest p-4 md:flex">
+            <aside class=move || format!("sticky top-0 hidden h-screen shrink-0 flex-col overflow-y-auto bg-forest p-4 md:flex {}", if collapsed.get() { "w-[4.5rem]" } else { "w-60" })>
                 <a href="/" class="mb-6 flex items-center gap-2 px-2 text-white">
-                    <span class="grid h-9 w-9 place-items-center bg-brand"><Icon d=ic::HOME cls="w-5 h-5"/></span>
-                    <span class="font-bold leading-tight">"Amar Bazar"<br/><span class="text-xs font-normal text-white/60">"Admin"</span></span>
+                    <span class="grid h-9 w-9 shrink-0 place-items-center bg-brand"><Icon d=ic::HOME cls="w-5 h-5"/></span>
+                    <span class=move || if collapsed.get() { "hidden" } else { "font-bold leading-tight" }>"Amar Bazar"<br/><span class="text-xs font-normal text-white/60">"Admin"</span></span>
                 </a>
-                <nav class="flex flex-col gap-1">{links(false)}</nav>
-                <a href="/" target="_blank" class="mt-auto px-3 py-2 text-xs text-white/60 hover:text-white">{t("View store ↗", "স্টোর দেখুন ↗")}</a>
+                <nav class="flex flex-col gap-4">
+                    {NAV_GROUPS.iter().filter(|g| g.items.iter().any(|i| visible(i))).map(|g| view! {
+                        <div class="flex flex-col gap-1">
+                            <p class=move || if collapsed.get() { "hidden" } else { "px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-white/40" }>
+                                {move || if l.get() { g.bn } else { g.en }}
+                            </p>
+                            {g.items.iter().filter(|i| visible(i)).map(|i| link(i, false)).collect_view()}
+                        </div>
+                    }).collect_view()}
+                </nav>
+                <div class="mt-auto flex flex-col gap-1 pt-6">
+                    <a href="/" target="_blank" class="px-3 py-2 text-xs text-white/60 hover:text-white">
+                        <span class=move || if collapsed.get() { "hidden" } else { "" }>{t("View store ↗", "স্টোর দেখুন ↗")}</span>
+                        <span class=move || if collapsed.get() { "" } else { "hidden" }>"↗"</span>
+                    </a>
+                    <button class="px-3 py-2 text-left text-xs text-white/60 hover:text-white" on:click=toggle>
+                        {move || if collapsed.get() { "»" } else if l.get() { "« সংকুচিত করুন" } else { "« Collapse" }}
+                    </button>
+                </div>
             </aside>
             <div class="min-w-0 flex-1">
                 <header class="sticky top-0 z-30 flex items-center gap-3 border-b border-gray-200 bg-white/90 px-4 py-3 backdrop-blur">
@@ -311,7 +413,9 @@ fn Shell(user: PublicUser) -> impl IntoView {
                         <button class=BTN_GHOST on:click=move |_| { out.dispatch(()); }>{t("Sign out", "সাইন আউট")}</button>
                     </div>
                 </header>
-                <nav class="no-scrollbar flex gap-2 overflow-x-auto px-4 py-2 md:hidden">{links(true)}</nav>
+                <nav class="no-scrollbar flex gap-2 overflow-x-auto px-4 py-2 md:hidden">
+                    {NAV_GROUPS.iter().flat_map(|g| g.items.iter()).filter(|i| visible(i)).map(|i| link(i, true)).collect_view()}
+                </nav>
                 <main class="mx-auto max-w-7xl p-4 md:p-6">
                     <Outlet/>
                 </main>

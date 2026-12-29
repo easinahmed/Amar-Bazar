@@ -1,0 +1,14 @@
+@import "tailwindcss";
+@source "../src";
+
+@theme {
+  --color-brand: #f48721;
+  --color-brand-dark: #de7414;
+  --color-forest: #0d2e27;
+  --color-ink: #222831;
+  --color-cream: #fbf7f2;
+  --font-sans: "Open Sans", "Hind Siliguri", sans-serif;
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; scroll-behavior: smooth; }

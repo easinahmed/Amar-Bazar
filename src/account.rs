@@ -9,7 +9,7 @@ use leptos::prelude::*;
 use leptos_meta::Title;
 use leptos_router::hooks::use_navigate;
 
-const INPUT: &str = "w-full rounded-md border border-gray-300 px-3 py-2.5 outline-none focus:border-brand";
+const INPUT: &str = "w-full border border-gray-300 px-3 py-2.5 outline-none focus:border-brand";
 
 #[component]
 pub fn LoginPage() -> impl IntoView {
@@ -38,7 +38,7 @@ pub fn LoginPage() -> impl IntoView {
     view! {
         <Title text="Sign in — Amar Bazar"/>
         <div class="mx-auto max-w-md px-4 py-12">
-            <form on:submit=submit class="space-y-4 rounded-xl bg-white p-6 shadow-sm">
+            <form on:submit=submit class="space-y-4 bg-white p-6 shadow-sm">
                 <div class="flex text-center">
                     <button type="button" class=move || tab(!signup.get()) on:click=move |_| signup.set(false)>"সাইন ইন"</button>
                     <button type="button" class=move || tab(signup.get()) on:click=move |_| signup.set(true)>"নতুন অ্যাকাউন্ট"</button>
@@ -65,7 +65,7 @@ fn OrderCard(o: Order, #[prop(optional)] on_cancel: Option<Callback<String>>) ->
     let can_cancel = on_cancel.is_some() && crate::rules::customer_can_cancel(&o.status);
     let id = o.order_id.clone();
     view! {
-        <div class="rounded-xl bg-white p-4 shadow-sm">
+        <div class=" bg-white p-4 shadow-sm">
             <div class="flex flex-wrap items-center gap-3">
                 <b class="font-mono">{o.order_id.clone()}</b>
                 <StatusBadge status=o.status.clone()/>
@@ -145,7 +145,7 @@ pub fn TrackOrderPage() -> impl IntoView {
         <Title text="Track order — Amar Bazar"/>
         <div class="mx-auto max-w-xl space-y-4 px-4 py-10">
             <h1 class="text-2xl font-bold">"অর্ডার ট্র্যাক করুন"</h1>
-            <form on:submit=submit class="grid gap-3 rounded-xl bg-white p-5 shadow-sm sm:grid-cols-[1fr_1fr_auto]">
+            <form on:submit=submit class="grid gap-3 bg-white p-5 shadow-sm sm:grid-cols-[1fr_1fr_auto]">
                 <input class=INPUT required placeholder="Order ID (ORD-...)" bind:value=id/>
                 <input class=INPUT required type="tel" placeholder="মোবাইল নম্বর" bind:value=phone/>
                 <button type="submit" class=BTN>"খুঁজুন"</button>

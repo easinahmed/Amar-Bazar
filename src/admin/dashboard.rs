@@ -16,13 +16,13 @@ pub fn Dashboard() -> impl IntoView {
         <div class="space-y-6">
             <div class="flex flex-wrap items-center gap-3">
                 <h1 class="text-2xl font-bold">{t("Dashboard", "ড্যাশবোর্ড")}</h1>
-                <div class="ml-auto inline-flex rounded-lg bg-white p-1 ring-1 ring-gray-200">
+                <div class="ml-auto inline-flex bg-white p-1 ring-1 ring-gray-200">
                     {RANGES.iter().map(|(k, en, bn)| {
                         let k = *k;
                         let (en, bn) = (*en, *bn);
                         view! {
                             <button
-                                class=move || if range.get() == k { "rounded-md bg-forest px-3 py-1 text-xs font-semibold text-white" } else { "rounded-md px-3 py-1 text-xs font-semibold text-gray-600" }
+                                class=move || if range.get() == k { " bg-forest px-3 py-1 text-xs font-semibold text-white" } else { " px-3 py-1 text-xs font-semibold text-gray-600" }
                                 on:click=move |_| range.set(k.to_string())
                             >{move || if l.get() { bn } else { en }}</button>
                         }
@@ -68,7 +68,7 @@ fn KpiCard(label: impl Fn() -> &'static str + Send + Sync + 'static, k: Kpi, mon
     let change = k.change_pct.map(|c| {
         let good = if lower_is_better { c <= 0.0 } else { c >= 0.0 };
         let cls = if good { "text-green-700 bg-green-50" } else { "text-red-700 bg-red-50" };
-        view! { <span class=format!("rounded px-1.5 py-0.5 text-xs font-semibold {cls}")>{format!("{}{:.1}%", if c >= 0.0 { "+" } else { "" }, c)}</span> }
+        view! { <span class=format!(" px-1.5 py-0.5 text-xs font-semibold {cls}")>{format!("{}{:.1}%", if c >= 0.0 { "+" } else { "" }, c)}</span> }
     });
     view! {
         <div class=CARD>
@@ -97,7 +97,7 @@ fn Bars(title: impl Fn() -> &'static str + Send + Sync + 'static, rows: Vec<Name
                             <span class="truncate">{r.name.clone()}</span>
                             <span class="text-gray-500">{tk(r.revenue)}" · "{r.orders}{if units { " pcs" } else { "" }}</span>
                         </div>
-                        <div class="mt-1 h-1.5 rounded bg-gray-100"><div class="h-1.5 rounded bg-brand" style=format!("width:{}%", r.revenue * 100 / max)></div></div>
+                        <div class="mt-1 h-1.5 bg-gray-100"><div class="h-1.5 bg-brand" style=format!("width:{}%", r.revenue * 100 / max)></div></div>
                     </li>
                 }).collect_view()}
             </ul>
@@ -179,13 +179,13 @@ fn Board(a: Analytics) -> impl IntoView {
                 <Bars title=t("Payment methods", "পেমেন্ট মেথড") rows=a.payments.clone() units=false/>
                 <div class=CARD>
                     <h3 class="mb-3 font-semibold">{t("Customers", "কাস্টমার")}</h3>
-                    <div class="flex h-3 overflow-hidden rounded-full bg-gray-100">
+                    <div class="flex h-3 overflow-hidden bg-gray-100">
                         <div class="bg-brand" style=format!("width:{}%", a.new_customers * 100 / total_cust)></div>
                         <div class="bg-forest" style=format!("width:{}%", a.returning_customers * 100 / total_cust)></div>
                     </div>
                     <div class="mt-2 flex justify-between text-sm">
-                        <span><span class="mr-1 inline-block h-2 w-2 rounded-full bg-brand"></span>{t("New", "নতুন")}" "{a.new_customers}</span>
-                        <span><span class="mr-1 inline-block h-2 w-2 rounded-full bg-forest"></span>{t("Returning", "পুরনো")}" "{a.returning_customers}</span>
+                        <span><span class="mr-1 inline-block h-2 w-2 bg-brand"></span>{t("New", "নতুন")}" "{a.new_customers}</span>
+                        <span><span class="mr-1 inline-block h-2 w-2 bg-forest"></span>{t("Returning", "পুরনো")}" "{a.returning_customers}</span>
                     </div>
                 </div>
             </div>
@@ -201,7 +201,7 @@ fn Board(a: Analytics) -> impl IntoView {
                                     {(0..24u32).map(|h| {
                                         let n = cell(d, h);
                                         let op = if n == 0 { 0.06 } else { 0.2 + 0.8 * n as f64 / heat_max as f64 };
-                                        view! { <td><div title=format!("{h}:00 — {n}") class="m-px h-4 w-4 rounded-sm bg-brand" style=format!("opacity:{op:.2}")></div></td> }
+                                        view! { <td><div title=format!("{h}:00 — {n}") class="m-px h-4 w-4 bg-brand" style=format!("opacity:{op:.2}")></div></td> }
                                     }).collect_view()}
                                 </tr>
                             }).collect_view()}

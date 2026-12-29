@@ -38,7 +38,7 @@ pub fn Customers() -> impl IntoView {
                                             </td>
                                             <td class=TD>
                                                 {if c.guest { "Guest".to_string() } else { c.role.clone() }}
-                                                {(!c.is_active).then(|| view! { <span class="ml-1 rounded bg-red-100 px-1 text-xs text-red-700">"blocked"</span> })}
+                                                {(!c.is_active).then(|| view! { <span class="ml-1 bg-red-100 px-1 text-xs text-red-700">"blocked"</span> })}
                                             </td>
                                             <td class=TD>{c.stats.total_orders}</td>
                                             <td class=format!("{TD} text-green-700")>{c.stats.delivered}</td>
@@ -108,9 +108,9 @@ fn CustomerView(d: CustomerDetail, reload: Callback<()>) -> impl IntoView {
         <div class="grid gap-4 lg:grid-cols-3">
             <div class=format!("{CARD} space-y-3")>
                 <div class="grid grid-cols-3 gap-2 text-center text-xs">
-                    <div class="rounded bg-gray-50 p-2"><p class="text-lg font-bold">{c.stats.total_orders}</p>{t("orders", "অর্ডার")}</div>
-                    <div class="rounded bg-green-50 p-2"><p class="text-lg font-bold text-green-700">{c.stats.delivered}</p>{t("delivered", "ডেলিভারড")}</div>
-                    <div class="rounded bg-red-50 p-2"><p class="text-lg font-bold text-red-600">{c.stats.cancelled}</p>{t("cancelled", "বাতিল")}</div>
+                    <div class=" bg-gray-50 p-2"><p class="text-lg font-bold">{c.stats.total_orders}</p>{t("orders", "অর্ডার")}</div>
+                    <div class=" bg-green-50 p-2"><p class="text-lg font-bold text-green-700">{c.stats.delivered}</p>{t("delivered", "ডেলিভারড")}</div>
+                    <div class=" bg-red-50 p-2"><p class="text-lg font-bold text-red-600">{c.stats.cancelled}</p>{t("cancelled", "বাতিল")}</div>
                 </div>
                 <p class="text-sm">{t("Spent: ", "মোট খরচ: ")}<b>{tk(c.stats.total_spent)}</b></p>
                 <p class="text-sm text-gray-600">{c.email.clone()}</p>
@@ -123,7 +123,7 @@ fn CustomerView(d: CustomerDetail, reload: Callback<()>) -> impl IntoView {
                         <button class=BTN_SM on:click=move |_| { error.set(String::new()); save.dispatch((name.get(), phone.get(), address.get())); }>{t("Save", "সেভ")}</button>
                         <div class="flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3">
                             <label class="text-xs font-semibold text-gray-600">{t("Role", "রোল")}</label>
-                            <select class="rounded border border-gray-300 px-2 py-1 text-sm" on:change=move |ev| { error.set(String::new()); role.dispatch(event_target_value(&ev)); }>
+                            <select class=" border border-gray-300 px-2 py-1 text-sm" on:change=move |ev| { error.set(String::new()); role.dispatch(event_target_value(&ev)); }>
                                 {ROLES.map(|r| view! { <option value=r selected=cur_role == r>{r}</option> })}
                             </select>
                             <ConfirmButton

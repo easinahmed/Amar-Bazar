@@ -7,9 +7,9 @@ use leptos_router::hooks::{use_navigate, use_params_map, use_query_map};
 use std::time::Duration;
 
 static SLIDES: &[(&str, &str, &str, &str)] = &[
-    ("খাঁটি সরিষার তেল", "৫ লিটারে ১০০ টাকা ছাড়", "🫗", "bg-gradient-to-r from-amber-200 via-yellow-100 to-amber-300"),
-    ("সুন্দরবনের খাঁটি মধু", "১ কেজিতে ১০০ টাকা ছাড়", "🍯", "bg-gradient-to-r from-orange-200 via-amber-100 to-orange-300"),
-    ("প্রিমিয়াম আজওয়া খেজুর", "সীমিত সময়ের অফার", "🌴", "bg-gradient-to-r from-rose-200 via-orange-100 to-rose-300"),
+    ("খাঁটি সরিষার তেল", "৫ লিটারে ১০০ টাকা ছাড়", "তেল", "bg-amber-100"),
+    ("সুন্দরবনের খাঁটি মধু", "১ কেজিতে ১০০ টাকা ছাড়", "মধু", "bg-orange-100"),
+    ("প্রিমিয়াম আজওয়া খেজুর", "সীমিত সময়ের অফার", "খেজুর", "bg-rose-100"),
 ];
 
 #[component]
@@ -21,8 +21,8 @@ fn Hero() -> impl IntoView {
     });
     view! {
         <section class="mx-auto grid max-w-7xl gap-5 px-4 pt-5 md:grid-cols-[2fr_1fr]">
-            <div class="relative aspect-[5/2] overflow-hidden rounded-xl">
-                {SLIDES.iter().enumerate().map(|(i, (title, sub, emoji, bg))| view! {
+            <div class="relative aspect-[5/2] overflow-hidden">
+                {SLIDES.iter().enumerate().map(|(i, (title, sub, word, bg))| view! {
                     <a
                         href="/category/offer"
                         class=move || format!(
@@ -35,7 +35,7 @@ fn Hero() -> impl IntoView {
                             <p class="mt-2 text-lg font-semibold text-red-700 md:mt-4 md:text-3xl">{*sub}</p>
                             <span class=format!("{BTN} mt-4 md:mt-6")>"এখনই কিনুন"</span>
                         </div>
-                        <span class="text-[5rem] drop-shadow-2xl md:text-[10rem]">{*emoji}</span>
+                        <span class="hidden text-6xl font-bold text-brand/40 md:block md:text-8xl">{*word}</span>
                     </a>
                 }).collect_view()}
                 <div class="absolute bottom-4 left-6 flex gap-2">
@@ -43,16 +43,16 @@ fn Hero() -> impl IntoView {
                         <button
                             aria-label=format!("Slide {}", i + 1)
                             on:click=move |_| idx.set(i)
-                            class=move || if idx.get() == i { "h-2.5 w-2.5 rounded-full bg-brand" } else { "h-2.5 w-2.5 rounded-full bg-white" }
+                            class=move || if idx.get() == i { "h-2.5 w-2.5 bg-brand" } else { "h-2.5 w-2.5 bg-white" }
                         ></button>
                     }).collect_view()}
                 </div>
             </div>
-            <a href="/category/gurr" class="flex flex-col items-center justify-center rounded-xl bg-gradient-to-br from-emerald-800 to-emerald-600 p-6 text-center text-white">
+            <a href="/category/gurr" class="flex flex-col items-center justify-center bg-forest p-6 text-center text-white">
                 <p class="text-2xl font-bold md:text-3xl">"ঝোলা, দানাদার অথবা পাটালি"</p>
                 <p class="mt-1 text-lg">"শীতের সেরা খেজুর গুড়"</p>
-                <span class="mt-3 rounded-md bg-emerald-500 px-4 py-1.5 font-semibold">"প্রি-অর্ডার করুন এখনি"</span>
-                <span class="mt-3 text-7xl">"🍫"</span>
+                <span class="mt-3 bg-emerald-500 px-4 py-1.5 font-semibold">"প্রি-অর্ডার করুন এখনি"</span>
+                
             </a>
         </section>
     }
@@ -67,9 +67,9 @@ fn FeaturedCategories() -> impl IntoView {
             <Carousel>
                 {catalog.cats().into_iter().map(|c| view! {
                     <a href=format!("/category/{}", c.slug) class="group w-28 shrink-0 snap-start text-center md:w-36">
-                        <div class="grid aspect-square place-items-center overflow-hidden rounded-xl bg-white text-5xl shadow-sm transition group-hover:-translate-y-1 group-hover:shadow-md md:text-6xl">
+                        <div class="grid aspect-square place-items-center overflow-hidden bg-white text-5xl shadow-sm transition group-hover:-translate-y-1 group-hover:shadow-md md:text-6xl">
                             {if c.image.is_empty() {
-                                (if c.emoji.is_empty() { emoji(&c.slug).to_string() } else { c.emoji.clone() }).into_any()
+                                view! { <span class="font-bold text-brand/60">{placeholder_letter(&c.name)}</span> }.into_any()
                             } else {
                                 view! { <img src=c.image.clone() alt="" class="h-full w-full object-cover"/> }.into_any()
                             }}
@@ -87,10 +87,10 @@ fn ComboDeals(items: Vec<Product>) -> impl IntoView {
     let cart = use_cart();
     view! {
         <section class="mx-auto max-w-7xl px-4 py-6">
-            <div class="rounded-2xl bg-gradient-to-br from-orange-50 to-amber-100/60 p-5 md:p-10">
+            <div class=" bg-orange-50 p-5 md:p-10">
                 <div class="mb-6 flex items-center justify-between">
                     <h2 class="flex items-center gap-3 text-xl font-bold md:text-2xl">
-                        <span class="grid w-9 h-9 place-items-center rounded-md bg-brand text-white"><Icon d=ic::GIFT cls="w-5 h-5"/></span>
+                        <span class="grid w-9 h-9 place-items-center bg-brand text-white"><Icon d=ic::GIFT cls="w-5 h-5"/></span>
                         "Exclusive Combo Deals"
                     </h2>
                     <a href="/category/combo" class=BTN>"View All Combos →"</a>
@@ -100,9 +100,9 @@ fn ComboDeals(items: Vec<Product>) -> impl IntoView {
                         let pct = format!("Save {}%", p.save_pct());
                         let id = p.id.clone();
                         view! {
-                            <div class="group relative rounded-lg bg-white p-2">
-                                {(p.save() > 0).then(|| view! { <span class="absolute left-2 top-2 z-10 rounded bg-green-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">{pct}</span> })}
-                                <span class="absolute right-2 top-2 z-10 rounded bg-brand px-1.5 py-0.5 text-[11px] font-semibold text-white">"Combo Offer"</span>
+                            <div class="group relative bg-white p-2">
+                                {(p.save() > 0).then(|| view! { <span class="absolute left-2 top-2 z-10 bg-green-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">{pct}</span> })}
+                                <span class="absolute right-2 top-2 z-10 bg-brand px-1.5 py-0.5 text-[11px] font-semibold text-white">"Combo Offer"</span>
                                 <a href=format!("/products/{}", p.slug)><ProductImg p=p.clone() badge=false/></a>
                                 <p class="mt-2 px-1 font-medium">{p.name.clone()}</p>
                                 <div class="px-1"><Price p=p.clone()/></div>
@@ -135,7 +135,7 @@ pub fn HomePage() -> impl IntoView {
                 <SectionHead title="Our Brands"/>
                 <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
                     {catalog.brands().into_iter().take(8).map(|b| view! {
-                        <div class="flex h-28 items-center justify-center gap-3 rounded-lg border border-gray-200 bg-white text-xl font-bold text-forest">
+                        <div class="flex h-28 items-center justify-center gap-3 border border-gray-200 bg-white text-xl font-bold text-forest">
                             {if b.image.is_empty() { b.name.clone().into_any() } else { view! { <img src=b.image.clone() alt=b.name.clone() class="max-h-20 object-contain"/> }.into_any() }}
                         </div>
                     }).collect_view()}
@@ -230,17 +230,17 @@ fn ProductDetail(p: Product, related: Vec<Product>) -> impl IntoView {
         Some(v) => v.stock > 0,
         None => pv.with_value(|p| p.stock > 0),
     };
-    let arrow = "absolute top-1/2 z-10 -translate-y-1/2 grid w-8 h-8 place-items-center rounded-full bg-white/90 text-gray-600 shadow hover:text-brand";
+    let arrow = "absolute top-1/2 z-10 -translate-y-1/2 grid w-8 h-8 place-items-center bg-white/90 text-gray-600 shadow hover:text-brand";
     let tab_cls = move |i: u8| if tab.get() == i {
-        "rounded-md bg-brand px-5 py-2.5 text-sm font-semibold text-white"
+        " bg-brand px-5 py-2.5 text-sm font-semibold text-white"
     } else {
-        "rounded-md bg-gray-100 px-5 py-2.5 text-sm font-semibold text-gray-600 hover:text-brand"
+        " bg-gray-100 px-5 py-2.5 text-sm font-semibold text-gray-600 hover:text-brand"
     };
     let main_pic = {
         let pics = pics.clone();
         let p = p.clone();
         move || match pics.get(thumb.get()) {
-            Some(u) => view! { <img src=u.clone() alt=p.name.clone() class="aspect-square w-full rounded-lg object-cover"/> }.into_any(),
+            Some(u) => view! { <img src=u.clone() alt=p.name.clone() class="aspect-square w-full object-cover"/> }.into_any(),
             None => view! { <ProductImg p=p.clone() size="text-[9rem]"/> }.into_any(),
         }
     };
@@ -252,19 +252,19 @@ fn ProductDetail(p: Product, related: Vec<Product>) -> impl IntoView {
             <a href="/" class="hover:text-brand">"Home"</a>" › "<a href=format!("/category/{}", p.category) class="hover:text-brand">"Products"</a>
         </nav>
         <section class="mx-auto max-w-7xl px-4">
-            <div class="grid gap-8 rounded-xl bg-white p-4 md:grid-cols-2 md:p-8">
+            <div class="grid gap-8 bg-white p-4 md:grid-cols-2 md:p-8">
                 <div class="flex gap-4">
                     {(pics.len() > 1).then(|| view! {
                         <div class="flex w-16 flex-col gap-3 md:w-20">
                             {pics.iter().enumerate().map(|(i, u)| view! {
                                 <button aria-label=format!("Image {}", i + 1) on:click=move |_| thumb.set(i)
-                                    class=move || format!("aspect-square overflow-hidden rounded-md border-2 {}", if thumb.get() == i { "border-brand" } else { "border-gray-200" })>
+                                    class=move || format!("aspect-square overflow-hidden border-2 {}", if thumb.get() == i { "border-brand" } else { "border-gray-200" })>
                                     <img src=u.clone() alt="" class="h-full w-full object-cover"/>
                                 </button>
                             }).collect_view()}
                         </div>
                     })}
-                    <div class="group relative flex-1 rounded-lg border">
+                    <div class="group relative flex-1 border">
                         {(n > 1).then(|| view! {
                             <button aria-label="Previous image" class=format!("{arrow} left-2") on:click=move |_| thumb.update(|t| *t = (*t + n - 1) % n)><Icon d=ic::LEFT cls="w-4 h-4"/></button>
                             <button aria-label="Next image" class=format!("{arrow} right-2") on:click=move |_| thumb.update(|t| *t = (*t + 1) % n)><Icon d=ic::RIGHT cls="w-4 h-4"/></button>
@@ -281,7 +281,7 @@ fn ProductDetail(p: Product, related: Vec<Product>) -> impl IntoView {
                             let (pr, old) = price();
                             (old > pr).then(|| view! {
                                 <del class="text-lg text-gray-400">{format!("{}.00", tk(old))}</del>
-                                <span class="rounded bg-green-600 px-1.5 py-0.5 text-xs font-semibold text-white">{format!("Save {}%", (old - pr) * 100 / old)}</span>
+                                <span class=" bg-green-600 px-1.5 py-0.5 text-xs font-semibold text-white">{format!("Save {}%", (old - pr) * 100 / old)}</span>
                             })
                         }}
                     </div>
@@ -297,7 +297,7 @@ fn ProductDetail(p: Product, related: Vec<Product>) -> impl IntoView {
                                         let (n1, n2, l1, l2) = (name.clone(), name.clone(), v.label.clone(), v.label.clone());
                                         view! {
                                             <button
-                                                class=move || if chosen.read().get(&n1) == Some(&l1) { "rounded-md border-2 border-brand px-3 py-1.5 text-sm font-semibold text-brand" } else { "rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:border-brand" }
+                                                class=move || if chosen.read().get(&n1) == Some(&l1) { " border-2 border-brand px-3 py-1.5 text-sm font-semibold text-brand" } else { " border border-gray-300 px-3 py-1.5 text-sm hover:border-brand" }
                                                 on:click=move |_| chosen.update(|c| { c.insert(n2.clone(), l2.clone()); })
                                             >{v.label.clone()}</button>
                                         }
@@ -315,31 +315,31 @@ fn ProductDetail(p: Product, related: Vec<Product>) -> impl IntoView {
                             <Icon d=ic::BAG cls="w-4 h-4"/>"ADD TO CART"
                         </button>
                         <button
-                            class="rounded-md bg-forest py-3 text-sm font-semibold text-white hover:bg-black disabled:opacity-50"
+                            class=" bg-forest py-3 text-sm font-semibold text-white hover:bg-black disabled:opacity-50"
                             disabled=move || !in_stock()
                             on:click=move |_| if add() { navigate("/checkout", Default::default()) }
                         >"BUY NOW"</button>
-                        <a href="https://wa.me/8801000000000" target="_blank" rel="noopener" class="flex items-center justify-center gap-2 rounded-md bg-green-600 py-3 text-sm font-semibold text-white hover:bg-green-700">
+                        <a href="https://wa.me/8801000000000" target="_blank" rel="noopener" class="flex items-center justify-center gap-2 bg-green-600 py-3 text-sm font-semibold text-white hover:bg-green-700">
                             <Icon d=ic::CHAT cls="w-4 h-4"/>"Order On WhatsApp"
                         </a>
-                        <a href="tel:+8801000000000" class="flex items-center justify-center gap-2 rounded-md bg-indigo-800 py-3 text-sm font-semibold text-white hover:bg-indigo-900">
+                        <a href="tel:+8801000000000" class="flex items-center justify-center gap-2 bg-indigo-800 py-3 text-sm font-semibold text-white hover:bg-indigo-900">
                             <Icon d=ic::PHONE cls="w-4 h-4"/>"Call For Order"
                         </a>
                     </div>
                     <Show when=move || !error.read().is_empty()><p class="mt-3 text-sm text-red-600" role="alert">{move || error.get()}</p></Show>
                     {(!p.brand.is_empty()).then(|| view! {
-                        <div class="mt-5 inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm">"Brand:" <b class="text-forest">{p.brand.clone()}</b></div>
+                        <div class="mt-5 inline-flex items-center gap-2 border px-3 py-2 text-sm">"Brand:" <b class="text-forest">{p.brand.clone()}</b></div>
                     })}
                 </div>
             </div>
 
-            <div class="mt-6 flex gap-3 rounded-xl bg-white p-3">
+            <div class="mt-6 flex gap-3 bg-white p-3">
                 <button class=move || tab_cls(0) on:click=move |_| tab.set(0)>"Description"</button>
                 <button class=move || tab_cls(1) on:click=move |_| tab.set(1)>
                     "Customer Reviews (" {p.reviews} ")"
                 </button>
             </div>
-            <div class="mt-3 rounded-xl bg-white p-4 md:p-8">
+            <div class="mt-3 bg-white p-4 md:p-8">
                 <Show when=move || tab.get() == 0 fallback=move || view! { <Reviews product_id=pv.with_value(|p| p.id.clone())/> }>
                     <h2 class="relative mb-5 inline-block pb-2 font-bold after:absolute after:bottom-0 after:left-0 after:h-0.5 after:w-full after:bg-brand">"Product Details"</h2>
                     <p class="whitespace-pre-line leading-7 text-gray-700">{desc.clone()}</p>
@@ -434,7 +434,7 @@ fn Reviews(product_id: String) -> impl IntoView {
         }
     };
 
-    let input = "w-full rounded-md border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-brand";
+    let input = "w-full border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-brand";
     view! {
         <div class="grid gap-8 md:grid-cols-[1fr_2fr]">
             {move || {
@@ -457,7 +457,7 @@ fn Reviews(product_id: String) -> impl IntoView {
                             {(0..5).map(|i| view! {
                                 <div class="flex items-center gap-3 text-xs">
                                     <Stars rating=(5 - i) as f32 size="text-xs"/>
-                                    <div class="h-1.5 flex-1 rounded bg-gray-200"><div class="h-full rounded bg-brand" style=format!("width:{}%", pct[i])></div></div>
+                                    <div class="h-1.5 flex-1 bg-gray-200"><div class="h-full bg-brand" style=format!("width:{}%", pct[i])></div></div>
                                     <span class="w-8 text-right">{format!("{}%", pct[i])}</span>
                                 </div>
                             }).collect_view()}
@@ -492,7 +492,7 @@ fn Reviews(product_id: String) -> impl IntoView {
                                 {RATINGS.iter().map(|(v, l)| view! { <option value=v.to_string()>{format!("{} {l}", "★".repeat(*v as usize))}</option> }).collect_view()}
                             </select>
                         </label>
-                        <button type="submit" disabled=move || send.pending().get() class="rounded-md bg-ink px-6 py-3 text-sm font-semibold text-white hover:bg-black disabled:opacity-60">"SUBMIT REVIEW"</button>
+                        <button type="submit" disabled=move || send.pending().get() class=" bg-ink px-6 py-3 text-sm font-semibold text-white hover:bg-black disabled:opacity-60">"SUBMIT REVIEW"</button>
                     </div>
                     <Show when=move || !error.read().is_empty()><p class="mt-3 text-sm text-red-600" role="alert">{move || error.get()}</p></Show>
                     {move || thanks.get().then(|| view! { <p class="mt-3 text-sm text-green-700">"ধন্যবাদ! যাচাইয়ের পর আপনার রিভিউ দেখা যাবে।"</p> })}
@@ -504,7 +504,7 @@ fn Reviews(product_id: String) -> impl IntoView {
                             <div class="flex items-center gap-2"><b class="text-sm">{r.reviewer_name.clone()}</b><Stars rating=r.rating as f32/></div>
                             <p class="mt-1 whitespace-pre-line text-sm text-gray-700">{r.comment.clone()}</p>
                             <div class="mt-2 flex gap-2">
-                                {r.images.into_iter().map(|u| view! { <img src=u alt="Review photo" class="w-16 h-16 rounded object-cover"/> }).collect_view()}
+                                {r.images.into_iter().map(|u| view! { <img src=u alt="Review photo" class="w-16 h-16 object-cover"/> }).collect_view()}
                             </div>
                         </div>
                     }).collect_view()}
@@ -574,7 +574,7 @@ pub fn CheckoutPage() -> impl IntoView {
     let done = RwSignal::new(None::<String>);
     let shipping = move || crate::rules::delivery_fee(&district.get());
     let discount = move || crate::rules::coupon_discount(&coupon.get(), cart.total());
-    let input = "w-full rounded-md border border-gray-300 px-3 py-2.5 outline-none focus:border-brand";
+    let input = "w-full border border-gray-300 px-3 py-2.5 outline-none focus:border-brand";
 
     let place = Action::new(|i: &OrderInput| place_order(i.clone()));
     Effect::new(move |_| match place.value().get() {
@@ -629,7 +629,7 @@ pub fn CheckoutPage() -> impl IntoView {
             when=move || done.get().is_none()
             fallback=move || view! {
                 <div class="mx-auto max-w-xl px-4 py-20 text-center">
-                    <div class="text-6xl">"✅"</div>
+                    <div class="mx-auto grid h-16 w-16 place-items-center bg-green-600 text-3xl font-bold text-white">"✓"</div>
                     <h1 class="mt-4 text-2xl font-bold">"অর্ডার সফল হয়েছে!"</h1>
                     <p class="mt-2 text-gray-600">"অর্ডার আইডি: "<b class="font-mono">{done.get().unwrap_or_default()}</b></p>
                     <p class="mt-1 text-gray-600">"আমাদের প্রতিনিধি শীঘ্রই আপনাকে কল করে অর্ডার কনফার্ম করবেন।"</p>
@@ -641,7 +641,7 @@ pub fn CheckoutPage() -> impl IntoView {
             }
         >
             <form on:submit=submit class="mx-auto grid max-w-7xl gap-6 px-4 pb-6 md:grid-cols-[3fr_2fr]">
-                <div class="rounded-xl bg-white p-5 md:p-8">
+                <div class=" bg-white p-5 md:p-8">
                     <h2 class="mb-5 text-lg font-bold">"অর্ডার করতে নিচের তথ্যগুলো দিন"</h2>
                     <div class="grid gap-4 sm:grid-cols-2">
                         <label class="block"><span class="mb-1 block text-sm">"আপনার নাম *"</span><input class=input bind:value=name autocomplete="name"/></label>
@@ -657,7 +657,7 @@ pub fn CheckoutPage() -> impl IntoView {
                         <label class="block sm:col-span-2"><span class="mb-1 block text-sm">"নোট (ঐচ্ছিক)"</span><input class=input bind:value=notes/></label>
                     </div>
                 </div>
-                <div class="h-fit rounded-xl bg-white p-5 md:p-8">
+                <div class="h-fit bg-white p-5 md:p-8">
                     <h2 class="mb-4 text-lg font-bold">"Order Summary"</h2>
                     {move || cart.lines().into_iter().map(|(_, p, q)| view! {
                         <div class="flex justify-between gap-3 border-b py-2 text-sm"><span>{p.name.clone()} " × " {q}</span><b>{tk(p.price * q as i64)}</b></div>
@@ -668,7 +668,7 @@ pub fn CheckoutPage() -> impl IntoView {
                         <Show when=move || { discount() > 0 }><div class="flex justify-between text-green-700"><span>"Discount"</span><span>"-"{move || tk(discount())}</span></div></Show>
                         <div class="flex justify-between border-t pt-2 text-base font-bold"><span>"Total"</span><span class="text-brand">{move || tk(cart.total() + shipping() - discount())}</span></div>
                     </div>
-                    <p class="mt-3 rounded bg-orange-50 px-3 py-2 text-sm">"💵 Cash on Delivery"</p>
+                    <p class="mt-3 bg-orange-50 px-3 py-2 text-sm">"Cash on Delivery"</p>
                     <Show when=move || !error.read().is_empty()><p class="mt-3 text-sm text-red-600" role="alert">{move || error.get()}</p></Show>
                     <button type="submit" disabled=move || place.pending().get() class=format!("{BTN} mt-4 w-full py-3 disabled:opacity-60")>"অর্ডার কনফার্ম করুন"</button>
                 </div>
@@ -681,7 +681,7 @@ pub fn CheckoutPage() -> impl IntoView {
 pub fn NotFound() -> impl IntoView {
     view! {
         <div class="mx-auto max-w-xl px-4 py-24 text-center">
-            <div class="text-6xl">"🧺"</div>
+            <div class="mx-auto grid h-16 w-16 place-items-center bg-forest text-3xl font-bold text-white">"?"</div>
             <h1 class="mt-4 text-2xl font-bold">"Page not found"</h1>
             <p class="mt-2 text-gray-600">"এই পেজটি এখনো তৈরি হয়নি।"</p>
             <a href="/" class=format!("{BTN} mt-6")>"Back to Home"</a>

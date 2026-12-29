@@ -115,8 +115,8 @@ fn ProductRow(p: Product, error: RwSignal<String>, reload: Callback<()>) -> impl
         <tr class="hover:bg-gray-50">
             <td class=TD>
                 <a href=format!("/admin/products/{id}") class="flex items-center gap-3 hover:text-brand">
-                    <span class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded bg-cream text-lg">
-                        {match p.image() { Some(u) => view! { <img src=u.to_string() class="h-full w-full object-cover" alt=""/> }.into_any(), None => "📦".into_any() }}
+                    <span class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden bg-cream text-lg">
+                        {match p.image() { Some(u) => view! { <img src=u.to_string() class="h-full w-full object-cover" alt=""/> }.into_any(), None => view! { <span class="font-bold text-brand/60">"P"</span> }.into_any() }}
                     </span>
                     <span>
                         <span class="block font-medium">{p.name.clone()}</span>
@@ -131,9 +131,9 @@ fn ProductRow(p: Product, error: RwSignal<String>, reload: Callback<()>) -> impl
             </td>
             <td class=TD>
                 <div class="flex items-center gap-1">
-                    {(!has_variants).then(|| view! { <button class="h-6 w-6 rounded border border-gray-300 hover:border-brand" aria-label="-1" on:click=move |_| { stock.dispatch((id1.clone(), -1)); }>"−"</button> })}
+                    {(!has_variants).then(|| view! { <button class="h-6 w-6 border border-gray-300 hover:border-brand" aria-label="-1" on:click=move |_| { stock.dispatch((id1.clone(), -1)); }>"−"</button> })}
                     <span class=move || if row.read().stock <= crate::api::dashboard::LOW_STOCK_AT { "w-10 text-center font-semibold text-red-600" } else { "w-10 text-center font-semibold" }>{move || row.read().stock}</span>
-                    {(!has_variants).then(|| view! { <button class="h-6 w-6 rounded border border-gray-300 hover:border-brand" aria-label="+1" on:click=move |_| { stock.dispatch((id2.clone(), 1)); }>"+"</button> })}
+                    {(!has_variants).then(|| view! { <button class="h-6 w-6 border border-gray-300 hover:border-brand" aria-label="+1" on:click=move |_| { stock.dispatch((id2.clone(), 1)); }>"+"</button> })}
                 </div>
             </td>
             {FLAGS.iter().map(|(k, _, _)| {
@@ -372,7 +372,7 @@ fn Variants(prod: RwSignal<Product>) -> impl IntoView {
     });
     let vnum = move |i: usize, get: fn(&Variant) -> i64, set: fn(&mut Variant, i64)| {
         view! {
-            <input class="w-20 rounded border border-gray-300 px-2 py-1 text-sm" inputmode="numeric"
+            <input class="w-20 border border-gray-300 px-2 py-1 text-sm" inputmode="numeric"
                 prop:value=move || prod.read().variants.get(i).map(get).unwrap_or(0).to_string()
                 on:input=move |ev| prod.update(|p| if let Some(v) = p.variants.get_mut(i) { set(v, num(&event_target_value(&ev))) })/>
         }
@@ -417,7 +417,7 @@ fn Variants(prod: RwSignal<Product>) -> impl IntoView {
                             {move || (0..prod.read().variants.len()).map(|i| view! {
                                 <tr>
                                     <td class=TD>{move || prod.read().variants.get(i).map(|v| if v.label.is_empty() { crate::rules::variant_label(&prod.read().options, &v.attrs) } else { v.label.clone() }).unwrap_or_default()}</td>
-                                    <td class=TD><input class="w-24 rounded border border-gray-300 px-2 py-1 text-sm"
+                                    <td class=TD><input class="w-24 border border-gray-300 px-2 py-1 text-sm"
                                         prop:value=move || prod.read().variants.get(i).map(|v| v.sku.clone()).unwrap_or_default()
                                         on:input=move |ev| prod.update(|p| if let Some(v) = p.variants.get_mut(i) { v.sku = event_target_value(&ev) })/></td>
                                     <td class=TD>{vnum(i, |v| v.price, |v, n| v.price = n)}</td>

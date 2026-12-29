@@ -12,3 +12,6 @@
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; scroll-behavior: smooth; }
+
+/* Boss design rule: boxy/square everywhere, no rounded corners. */
+*, *::before, *::after { border-radius: 0 !important; }

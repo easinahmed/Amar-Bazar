@@ -23,11 +23,11 @@ use leptos_meta::Title;
 use leptos_router::components::{Outlet, A};
 use leptos_router::hooks::use_location;
 
-pub const CARD: &str = "rounded-xl bg-white p-4 shadow-sm ring-1 ring-black/5";
-pub const INPUT: &str = "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20";
+pub const CARD: &str = " bg-white p-4 shadow-sm ring-1 ring-black/5";
+pub const INPUT: &str = "w-full border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20";
 pub const LABEL: &str = "block text-xs font-semibold text-gray-600 mb-1";
-pub const BTN_SM: &str = "inline-flex items-center gap-1 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-dark disabled:opacity-50";
-pub const BTN_GHOST: &str = "inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-ink hover:border-brand hover:text-brand disabled:opacity-50";
+pub const BTN_SM: &str = "inline-flex items-center gap-1 bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-dark disabled:opacity-50";
+pub const BTN_GHOST: &str = "inline-flex items-center gap-1 border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-ink hover:border-brand hover:text-brand disabled:opacity-50";
 pub const TH: &str = "px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-gray-500";
 pub const TD: &str = "px-3 py-2 align-middle";
 
@@ -80,7 +80,7 @@ pub fn StatusBadge(#[prop(into)] status: String) -> impl IntoView {
     };
     let l = expect_context::<Lang>().0;
     view! {
-        <span class=format!("inline-block rounded-full px-2 py-0.5 text-xs font-semibold {color}")>
+        <span class=format!("inline-block px-2 py-0.5 text-xs font-semibold {color}")>
             {move || status_label(&status, l.get())}
         </span>
     }
@@ -91,7 +91,7 @@ pub fn StatusBadge(#[prop(into)] status: String) -> impl IntoView {
 pub fn ErrorLine(msg: RwSignal<String>) -> impl IntoView {
     view! {
         <Show when=move || !msg.read().is_empty()>
-            <p role="alert" class="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{move || msg.get()}</p>
+            <p role="alert" class=" bg-red-50 px-3 py-2 text-sm text-red-700">{move || msg.get()}</p>
         </Show>
     }
 }
@@ -108,7 +108,7 @@ pub fn ConfirmButton(#[prop(into)] label: Signal<&'static str>, on_confirm: Call
     let sure = t("Sure? Click again", "নিশ্চিত? আবার ক্লিক করুন");
     view! {
         <button
-            class=if cls.is_empty() { "rounded-md px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50" } else { cls }
+            class=if cls.is_empty() { " px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50" } else { cls }
             on:click=move |_| if armed.get() { armed.set(false); on_confirm.run(()) } else { armed.set(true) }
             on:blur=move |_| armed.set(false)
         >
@@ -174,12 +174,12 @@ pub fn ImagesField(images: Signal<Vec<String>>, set: Callback<Vec<String>>, fold
         <div class="space-y-2">
             <div class="flex flex-wrap gap-2">
                 <For each=move || images.get().into_iter().enumerate() key=|(i, u)| format!("{i}{u}") let:item>
-                    <div class="relative h-20 w-20 overflow-hidden rounded-md ring-1 ring-gray-200">
+                    <div class="relative h-20 w-20 overflow-hidden ring-1 ring-gray-200">
                         <img src=item.1.clone() class="h-full w-full object-cover" alt=""/>
                         <button
                             type="button"
                             aria-label="Remove"
-                            class="absolute right-0.5 top-0.5 grid h-5 w-5 place-items-center rounded-full bg-black/60 text-white"
+                            class="absolute right-0.5 top-0.5 grid h-5 w-5 place-items-center bg-black/60 text-white"
                             on:click=move |_| {
                                 let mut l = images.get_untracked();
                                 l.remove(item.0);
@@ -191,7 +191,7 @@ pub fn ImagesField(images: Signal<Vec<String>>, set: Callback<Vec<String>>, fold
                     </div>
                 </For>
                 <Show when=move || { images.get().len() < max }>
-                    <label class="grid h-20 w-20 cursor-pointer place-items-center rounded-md border-2 border-dashed border-gray-300 text-center text-[11px] text-gray-500 hover:border-brand">
+                    <label class="grid h-20 w-20 cursor-pointer place-items-center border-2 border-dashed border-gray-300 text-center text-[11px] text-gray-500 hover:border-brand">
                         {move || if busy.get() { "…" } else { "+ Photo" }}
                         <input type="file" accept="image/jpeg,image/png,image/webp" multiple class="hidden" on:change=on_pick/>
                     </label>
@@ -248,9 +248,9 @@ fn LangSwitch() -> impl IntoView {
             let _ = s.set_item("admin_lang", if bn { "bn" } else { "en" });
         }
     };
-    let cls = move |on: bool| if on { "rounded px-2 py-1 bg-brand text-white" } else { "rounded px-2 py-1 text-gray-600 hover:text-brand" };
+    let cls = move |on: bool| if on { " px-2 py-1 bg-brand text-white" } else { " px-2 py-1 text-gray-600 hover:text-brand" };
     view! {
-        <div class="inline-flex rounded-md border border-gray-200 bg-white p-0.5 text-xs font-semibold" role="group" aria-label="Language">
+        <div class="inline-flex border border-gray-200 bg-white p-0.5 text-xs font-semibold" role="group" aria-label="Language">
             <button class=move || cls(!lang.get()) on:click=move |_| set(false)>"EN"</button>
             <button class=move || cls(lang.get()) on:click=move |_| set(true)>"বাংলা"</button>
         </div>
@@ -277,10 +277,10 @@ fn Shell(user: PublicUser) -> impl IntoView {
             .map(|(href, en, bn, d)| {
                 let href = *href;
                 let cls = move || match (active(href), mobile) {
-                    (true, false) => "flex items-center gap-3 rounded-lg bg-white/10 px-3 py-2 text-sm font-semibold text-white",
-                    (false, false) => "flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-white/75 hover:bg-white/5 hover:text-white",
-                    (true, true) => "shrink-0 rounded-full bg-brand px-3 py-1.5 text-xs font-semibold text-white",
-                    (false, true) => "shrink-0 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-ink ring-1 ring-gray-200",
+                    (true, false) => "flex items-center gap-3 bg-white/10 px-3 py-2 text-sm font-semibold text-white",
+                    (false, false) => "flex items-center gap-3 px-3 py-2 text-sm text-white/75 hover:bg-white/5 hover:text-white",
+                    (true, true) => "shrink-0 bg-brand px-3 py-1.5 text-xs font-semibold text-white",
+                    (false, true) => "shrink-0 bg-white px-3 py-1.5 text-xs font-semibold text-ink ring-1 ring-gray-200",
                 };
                 let (en, bn) = (*en, *bn);
                 view! {
@@ -296,7 +296,7 @@ fn Shell(user: PublicUser) -> impl IntoView {
         <div class="flex min-h-screen">
             <aside class="sticky top-0 hidden h-screen w-60 shrink-0 flex-col bg-forest p-4 md:flex">
                 <a href="/" class="mb-6 flex items-center gap-2 px-2 text-white">
-                    <span class="grid h-9 w-9 place-items-center rounded-lg bg-brand"><Icon d=ic::HOME cls="w-5 h-5"/></span>
+                    <span class="grid h-9 w-9 place-items-center bg-brand"><Icon d=ic::HOME cls="w-5 h-5"/></span>
                     <span class="font-bold leading-tight">"Amar Bazar"<br/><span class="text-xs font-normal text-white/60">"Admin"</span></span>
                 </a>
                 <nav class="flex flex-col gap-1">{links(false)}</nav>
@@ -359,7 +359,7 @@ fn Login() -> impl IntoView {
     };
     view! {
         <div class="grid min-h-screen place-items-center bg-forest p-4">
-            <form on:submit=submit class="w-full max-w-sm space-y-4 rounded-2xl bg-white p-6 shadow-xl">
+            <form on:submit=submit class="w-full max-w-sm space-y-4 bg-white p-6 shadow-xl">
                 <div class="flex items-center justify-between">
                     <h1 class="text-xl font-bold">{t("Admin sign in", "অ্যাডমিন সাইন ইন")}</h1>
                     <LangSwitch/>
@@ -373,7 +373,7 @@ fn Login() -> impl IntoView {
                     <input id="password" type="password" required autocomplete="current-password" class=INPUT bind:value=password/>
                 </div>
                 <ErrorLine msg=error/>
-                <button type="submit" class="w-full rounded-md bg-brand py-2.5 font-semibold text-white hover:bg-brand-dark disabled:opacity-60" disabled=move || act.pending().get()>
+                <button type="submit" class="w-full bg-brand py-2.5 font-semibold text-white hover:bg-brand-dark disabled:opacity-60" disabled=move || act.pending().get()>
                     {move || if act.pending().get() { "…" } else { signin() }}
                 </button>
             </form>

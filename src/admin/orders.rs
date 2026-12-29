@@ -70,7 +70,7 @@ pub fn Orders() -> impl IntoView {
                             on:click=move |_| { selected.set(vec![]); set_q(&|q| q.status = k.to_string()) }
                         >
                             {move || if l.get() { bn } else { en }}" "
-                            <span class="rounded-full bg-gray-100 px-1.5 text-xs text-gray-600">{count}</span>
+                            <span class=" bg-gray-100 px-1.5 text-xs text-gray-600">{count}</span>
                         </button>
                     }
                 }).collect_view()}
@@ -102,9 +102,9 @@ pub fn Orders() -> impl IntoView {
             </div>
 
             <Show when=move || !selected.read().is_empty()>
-                <div class="flex flex-wrap items-center gap-2 rounded-lg bg-forest px-3 py-2 text-sm text-white">
+                <div class="flex flex-wrap items-center gap-2 bg-forest px-3 py-2 text-sm text-white">
                     <span>{move || selected.read().len()}" "{t("selected", "নির্বাচিত")}</span>
-                    <select class="rounded bg-white px-2 py-1 text-ink" on:change=move |ev| bulk_to.set(event_target_value(&ev))>
+                    <select class=" bg-white px-2 py-1 text-ink" on:change=move |ev| bulk_to.set(event_target_value(&ev))>
                         {ORDER_STATUSES.iter().map(|s| {
                             let s = *s;
                             view! { <option value=s selected=move || bulk_to.get() == s>{move || status_label(s, l.get())}</option> }
@@ -117,7 +117,7 @@ pub fn Orders() -> impl IntoView {
                 </div>
             </Show>
             <Show when=move || !notice.read().is_empty()>
-                <p class="rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-800">{move || notice.get()}</p>
+                <p class=" bg-blue-50 px-3 py-2 text-sm text-blue-800">{move || notice.get()}</p>
             </Show>
 
             <Transition fallback=Loading>
@@ -289,7 +289,7 @@ fn OrderView(d: OrderDetail, reload: Callback<()>) -> impl IntoView {
                     <ul class="divide-y divide-gray-100">
                         {o.items.iter().map(|i| view! {
                             <li class="flex items-center gap-3 py-2 text-sm">
-                                <div class="h-12 w-12 shrink-0 overflow-hidden rounded bg-cream">
+                                <div class="h-12 w-12 shrink-0 overflow-hidden bg-cream">
                                     {(!i.image.is_empty()).then(|| view! { <img src=i.image.clone() class="h-full w-full object-cover" alt=""/> })}
                                 </div>
                                 <div class="flex-1">
@@ -308,7 +308,7 @@ fn OrderView(d: OrderDetail, reload: Callback<()>) -> impl IntoView {
                         <div class="flex justify-between text-base font-bold"><dt>{t("Total", "মোট")}</dt><dd>{tk(o.total)}</dd></div>
                         {has_cost.then(|| view! { <div class="flex justify-between text-xs text-gray-500"><dt>{t("Gross profit (items)", "মোট লাভ (আইটেম)")}</dt><dd>{tk(profit)}</dd></div> })}
                     </dl>
-                    {(!o.notes.is_empty()).then(|| view! { <p class="mt-3 rounded bg-cream p-2 text-sm"><b>{t("Customer note: ", "কাস্টমারের নোট: ")}</b>{o.notes.clone()}</p> })}
+                    {(!o.notes.is_empty()).then(|| view! { <p class="mt-3 bg-cream p-2 text-sm"><b>{t("Customer note: ", "কাস্টমারের নোট: ")}</b>{o.notes.clone()}</p> })}
                 </div>
 
                 <div class=CARD>
@@ -382,9 +382,9 @@ fn OrderView(d: OrderDetail, reload: Callback<()>) -> impl IntoView {
                     {(!o.shipping.email.is_empty()).then(|| view! { <p class="text-sm text-gray-600">{o.shipping.email.clone()}</p> })}
                     <p class="mt-1 text-sm text-gray-600">{o.shipping.address.clone()}", "{o.shipping.thana.clone()}" "{o.shipping.district.clone()}</p>
                     <div class="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
-                        <div class="rounded bg-gray-50 p-2"><p class="text-lg font-bold">{st.total_orders}</p>{t("orders", "অর্ডার")}</div>
-                        <div class="rounded bg-green-50 p-2"><p class="text-lg font-bold text-green-700">{st.delivered}</p>{t("delivered", "ডেলিভারড")}</div>
-                        <div class="rounded bg-red-50 p-2"><p class="text-lg font-bold text-red-600">{st.cancelled}</p>{t("cancelled", "বাতিল")}</div>
+                        <div class=" bg-gray-50 p-2"><p class="text-lg font-bold">{st.total_orders}</p>{t("orders", "অর্ডার")}</div>
+                        <div class=" bg-green-50 p-2"><p class="text-lg font-bold text-green-700">{st.delivered}</p>{t("delivered", "ডেলিভারড")}</div>
+                        <div class=" bg-red-50 p-2"><p class="text-lg font-bold text-red-600">{st.cancelled}</p>{t("cancelled", "বাতিল")}</div>
                     </div>
                     {success.map(|s| view! {
                         <p class=if s < 60 { "mt-2 text-sm font-semibold text-red-600" } else { "mt-2 text-sm font-semibold text-green-700" }>
@@ -395,7 +395,7 @@ fn OrderView(d: OrderDetail, reload: Callback<()>) -> impl IntoView {
                     {o.payment.clone().filter(|p| !p.transaction_id.is_empty()).map(|p| {
                         let verified = p.status == "verified";
                         view! {
-                            <div class="mt-2 rounded bg-gray-50 p-2 text-xs">
+                            <div class="mt-2 bg-gray-50 p-2 text-xs">
                                 <p>"TrxID: "<b>{p.transaction_id.clone()}</b>" · "{p.number.clone()}</p>
                                 <button class=BTN_GHOST on:click=move |_| { pay_act.dispatch(if verified { "unverified".into() } else { "verified".into() }); }>
                                     {if verified { "✓ Verified — undo" } else { "Mark verified" }}

@@ -51,7 +51,7 @@ pub fn Categories() -> impl IntoView {
                                         view! {
                                             <tr>
                                                 <td class=TD>
-                                                    <span class="mr-2">{c.emoji.clone()}</span><b>{c.name.clone()}</b>
+                                                    <b>{c.name.clone()}</b>
                                                     <span class="block text-xs text-gray-500">"/category/"{c.slug.clone()}</span>
                                                 </td>
                                                 <td class=format!("{TD} text-xs text-gray-600")>{c.subcategories.join(", ")}</td>
@@ -95,7 +95,6 @@ fn CategoryForm(c: Category, save: Callback<Category>, cancel: Callback<()>) -> 
         <form on:submit=submit class=format!("{CARD} grid gap-3 sm:grid-cols-2")>
             {text("Name / নাম", |c| c.name.clone(), |c, v| c.name = v)}
             {text("Slug (auto if empty)", |c| c.slug.clone(), |c, v| c.slug = v)}
-            {text("Emoji (no photo)", |c| c.emoji.clone(), |c, v| c.emoji = v)}
             <div>
                 <label class=LABEL>{t("Sort order", "ক্রম")}</label>
                 <input class=INPUT inputmode="numeric" prop:value=move || cat.read().sort.to_string() on:input=move |ev| cat.update(|c| c.sort = event_target_value(&ev).trim().parse().unwrap_or(0))/>
@@ -181,7 +180,7 @@ pub fn Brands() -> impl IntoView {
                                 let id = b.id.clone();
                                 view! {
                                     <div class=format!("{CARD} flex items-center gap-3")>
-                                        <span class="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded bg-cream font-bold text-brand">
+                                        <span class="grid h-12 w-12 shrink-0 place-items-center overflow-hidden bg-cream font-bold text-brand">
                                             {if b.image.is_empty() { b.name.chars().next().unwrap_or('?').to_string().into_any() } else { view! { <img src=b.image.clone() class="h-full w-full object-contain" alt=""/> }.into_any() }}
                                         </span>
                                         <div class="min-w-0 flex-1">

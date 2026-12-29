@@ -44,19 +44,19 @@ static PRODUCTS_SEED: &[(&str, &str, &str, i64, i64, &str, &str, bool)] = &[
     ("combo-winter", "Winter Special Combo", "combo", 2500, 2790, "Khejur Bari", "PRE ORDER", false),
 ];
 
-// (slug, name, emoji, subcategories)
+// (slug, name, unused legacy field, subcategories)
 static CATEGORIES_SEED: &[(&str, &str, &str, &[&str])] = &[
-    ("gurr", "Gurr", "🍫", &[]),
-    ("honey", "Honey", "🍯", &["Sundarban Honey", "Black Seed Honey", "Lychee Honey", "Honey Comb"]),
-    ("dates", "Dates", "🌴", &["Ajwa", "Medjool", "Mabroom"]),
-    ("spices", "Spices", "🌶️", &["Powder Spices", "Whole Spices"]),
-    ("nuts", "Nuts & Seeds", "🥜", &["Nuts", "Seeds"]),
-    ("beverage", "Beverage", "☕", &["Tea", "Coffee"]),
-    ("rice", "Rice", "🍚", &[]),
-    ("flour", "Flours & Lentils", "🌾", &["Atta", "Dal"]),
-    ("oil", "Oil & Ghee", "🫗", &[]),
-    ("pickle", "Pickle", "🥭", &[]),
-    ("combo", "Combos", "🎁", &[]),
+    ("gurr", "Gurr", "", &[]),
+    ("honey", "Honey", "", &["Sundarban Honey", "Black Seed Honey", "Lychee Honey", "Honey Comb"]),
+    ("dates", "Dates", "", &["Ajwa", "Medjool", "Mabroom"]),
+    ("spices", "Spices", "", &["Powder Spices", "Whole Spices"]),
+    ("nuts", "Nuts & Seeds", "", &["Nuts", "Seeds"]),
+    ("beverage", "Beverage", "", &["Tea", "Coffee"]),
+    ("rice", "Rice", "", &[]),
+    ("flour", "Flours & Lentils", "", &["Atta", "Dal"]),
+    ("oil", "Oil & Ghee", "", &[]),
+    ("pickle", "Pickle", "", &[]),
+    ("combo", "Combos", "", &[]),
 ];
 
 pub async fn run() -> mongodb::error::Result<()> {

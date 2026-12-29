@@ -44,22 +44,12 @@ pub fn use_catalog() -> Catalog {
     expect_context::<Catalog>()
 }
 
-/// Picture for products without photos.
-pub fn emoji(cat: &str) -> &'static str {
-    match cat {
-        "honey" => "🍯",
-        "oil" => "🫗",
-        "gurr" => "🍫",
-        "dates" => "🌴",
-        "spices" => "🌶️",
-        "nuts" => "🥜",
-        "beverage" => "☕",
-        "rice" => "🍚",
-        "flour" => "🌾",
-        "pickle" => "🥭",
-        "combo" => "🎁",
-        _ => "🛒",
-    }
+/// Placeholder letter for products/categories without photos (no emoji in UI).
+pub fn placeholder_letter(name: &str) -> String {
+    name.chars()
+        .find(|c| c.is_alphanumeric())
+        .map(|c| c.to_uppercase().collect())
+        .unwrap_or_else(|| "A".to_string())
 }
 
 /// Card background per category; literal class names so Tailwind picks them up.

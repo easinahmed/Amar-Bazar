@@ -26,8 +26,8 @@ pub mod ic {
     pub const HOME: &str = "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z";
 }
 
-pub const BTN: &str = "inline-flex items-center justify-center gap-1.5 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-dark active:scale-95";
-pub const BTN_OUT: &str = "inline-flex items-center justify-center gap-1.5 rounded-md border border-brand px-4 py-2 text-sm font-semibold text-brand transition hover:bg-brand hover:text-white active:scale-95";
+pub const BTN: &str = "inline-flex items-center justify-center gap-1.5 bg-brand px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-dark active:scale-95";
+pub const BTN_OUT: &str = "inline-flex items-center justify-center gap-1.5 border border-brand px-4 py-2 text-sm font-semibold text-brand transition hover:bg-brand hover:text-white active:scale-95";
 
 #[component]
 pub fn Icon(d: &'static str, #[prop(default = "w-6 h-6")] cls: &'static str) -> impl IntoView {
@@ -42,7 +42,7 @@ pub fn Icon(d: &'static str, #[prop(default = "w-6 h-6")] cls: &'static str) -> 
 pub fn Logo() -> impl IntoView {
     view! {
         <a href="/" class="flex items-center gap-2 shrink-0">
-            <span class="grid place-items-center w-10 h-10 rounded-xl bg-brand text-white">
+            <span class="grid place-items-center w-10 h-10 bg-brand text-white">
                 <Icon d=ic::HOME cls="w-6 h-6"/>
             </span>
             <span class="leading-[1.05] font-bold text-brand text-lg tracking-wide">"AMAR"<br/>"BAZAR"</span>
@@ -91,13 +91,13 @@ fn SearchBox(#[prop(default = "")] cls: &'static str) -> impl IntoView {
                 on:input=move |_| open.set(true)
                 on:blur=move |_| open.set(false)
                 on:keydown=move |ev| if ev.key() == "Escape" { open.set(false) }
-                class="w-full rounded-lg bg-gray-100 py-2.5 pl-4 pr-11 text-sm outline-none ring-brand/40 focus:ring-2"
+                class="w-full bg-gray-100 py-2.5 pl-4 pr-11 text-sm outline-none ring-brand/40 focus:ring-2"
             />
             <button type="submit" aria-label="Search" class="absolute right-3 top-1/2 -translate-y-1/2 text-ink">
                 <Icon d=ic::SEARCH cls="w-5 h-5"/>
             </button>
             <Show when=move || { open.get() && !q.with(|q| q.trim().is_empty()) }>
-                <div class="absolute left-0 right-0 top-full z-50 mt-1 max-h-[400px] overflow-y-auto rounded-b-lg border bg-white shadow-xl">
+                <div class="absolute left-0 right-0 top-full z-50 mt-1 max-h-[400px] overflow-y-auto border bg-white shadow-xl">
                     {move || {
                         let found = results.get();
                         if found.is_empty() {
@@ -155,7 +155,7 @@ pub fn Header() -> impl IntoView {
                     <HeadLink href="/wishlist" d=ic::HEART label="Wishlist"/>
                     <button on:click=move |_| cart.open.set(true) class="relative flex flex-col items-center gap-0.5 text-ink hover:text-brand">
                         <Icon d=ic::CART/>
-                        <span class="absolute -top-1.5 right-0 md:right-1 grid place-items-center min-w-4 h-4 px-1 rounded-full bg-brand text-[10px] text-white">
+                        <span class="absolute -top-1.5 right-0 md:right-1 grid place-items-center min-w-4 h-4 px-1 bg-brand text-[10px] text-white">
                             {move || cart.count()}
                         </span>
                         <span class="hidden md:block text-[13px]">"Cart"</span>
@@ -188,7 +188,7 @@ fn CategoryNav() -> impl IntoView {
                                 {has_subs.then(|| view! { <Icon d=ic::DOWN cls="w-4 h-4"/> })}
                             </a>
                             {has_subs.then(|| view! {
-                                <div class="absolute left-0 top-full z-50 hidden md:group-hover:block min-w-48 rounded-b-md bg-white py-2 shadow-lg">
+                                <div class="absolute left-0 top-full z-50 hidden md:group-hover:block min-w-48 bg-white py-2 shadow-lg">
                                     {c.subcategories.iter().map(|s| view! {
                                         <a href=href.clone() class="block px-4 py-2 text-sm text-ink hover:bg-orange-50 hover:text-brand">{s.clone()}</a>
                                     }).collect_view()}
@@ -207,13 +207,13 @@ fn CategoryNav() -> impl IntoView {
 pub fn ProductImg(p: Product, #[prop(default = "text-7xl")] size: &'static str, #[prop(default = true)] badge: bool) -> impl IntoView {
     let save = p.save();
     view! {
-        <div class=format!("relative w-full aspect-square {} grid place-items-center rounded-lg overflow-hidden", tint(&p.category))>
+        <div class=format!("relative w-full aspect-square {} grid place-items-center overflow-hidden", tint(&p.category))>
             {match p.image() {
                 Some(u) => view! { <img src=u.to_string() alt=p.name.clone() loading="lazy" class="h-full w-full object-cover transition duration-300 group-hover:scale-105"/> }.into_any(),
-                None => view! { <span class=format!("{size} select-none drop-shadow-xl transition duration-300 group-hover:scale-110")>{emoji(&p.category)}</span> }.into_any(),
+                None => view! { <span class=format!("{size} select-none font-bold text-brand/60")>{placeholder_letter(&p.name)}</span> }.into_any(),
             }}
             {(badge && save > 0).then(|| view! {
-                <div class="absolute top-9 right-2 w-14 h-14 rounded-full bg-red-600 text-white flex flex-col items-center justify-center leading-none shadow-md">
+                <div class="absolute top-9 right-2 w-14 h-14 bg-red-600 text-white flex flex-col items-center justify-center leading-none shadow-md">
                     <span class="text-lg font-bold">{save}<small class="text-[10px]">"tk"</small></span>
                     <span class="text-[8px] font-semibold">"DISCOUNT"</span>
                 </div>
@@ -251,12 +251,12 @@ pub fn ProductCard(p: Product) -> impl IntoView {
     let has_variants = !p.variants.is_empty();
     let slug = p.slug.clone();
     view! {
-        <div class="group relative flex flex-col rounded-lg border border-gray-200 bg-white p-2 transition hover:shadow-lg">
+        <div class="group relative flex flex-col border border-gray-200 bg-white p-2 transition hover:shadow-lg">
             {(!tag.is_empty()).then(|| view! {
-                <span class="absolute left-3 top-3 z-10 rounded bg-brand px-1.5 py-0.5 text-[11px] font-semibold text-white">{tag}</span>
+                <span class="absolute left-3 top-3 z-10 bg-brand px-1.5 py-0.5 text-[11px] font-semibold text-white">{tag}</span>
             })}
             {(p.save() > 0).then(|| view! {
-                <span class="absolute right-3 top-3 z-10 rounded bg-green-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">{format!("Save {}%", p.save_pct())}</span>
+                <span class="absolute right-3 top-3 z-10 bg-green-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">{format!("Save {}%", p.save_pct())}</span>
             })}
             <a href=href.clone()><ProductImg p=p.clone()/></a>
             <a href=href class="mt-3 line-clamp-2 min-h-12 px-1 font-medium leading-6 hover:text-brand">{p.name.clone()}</a>
@@ -279,9 +279,9 @@ pub fn BigCard(p: Product) -> impl IntoView {
     let has_variants = !p.variants.is_empty();
     let (slug, slug2) = (p.slug.clone(), p.slug.clone());
     view! {
-        <div class="group relative grid grid-cols-[2fr_3fr] items-center gap-4 rounded-lg bg-white p-4 md:gap-8 md:p-6">
+        <div class="group relative grid grid-cols-[2fr_3fr] items-center gap-4 bg-white p-4 md:gap-8 md:p-6">
             {(!tag.is_empty()).then(|| view! {
-                <span class="absolute right-0 top-0 flex items-center gap-1 rounded-bl-md rounded-tr-lg bg-red-500 px-2 py-1 text-xs font-semibold text-white">
+                <span class="absolute right-0 top-0 flex items-center gap-1 bg-red-500 px-2 py-1 text-xs font-semibold text-white">
                     <Icon d=ic::FLAME cls="w-3.5 h-3.5"/>{tag}
                 </span>
             })}
@@ -290,7 +290,7 @@ pub fn BigCard(p: Product) -> impl IntoView {
                 <a href=href class="text-lg font-semibold hover:text-brand md:text-xl">{p.name.clone()}</a>
                 <div class="mt-2"><Price p=p.clone() size="text-lg"/></div>
                 {(p.save() > 0).then(|| view! {
-                    <span class="mt-2 inline-block rounded-full bg-lime-400 px-2 py-0.5 text-xs font-semibold">"Save " {tk(p.save())}</span>
+                    <span class="mt-2 inline-block bg-lime-400 px-2 py-0.5 text-xs font-semibold">"Save " {tk(p.save())}</span>
                 })}
                 <div class="mt-5 flex flex-wrap gap-2">
                     <button class=BTN_OUT on:click=move |_| add_or_open(cart, &id, has_variants, &slug)>
@@ -313,7 +313,7 @@ pub fn SectionHead(
 ) -> impl IntoView {
     view! {
         <div class="mb-5 flex items-end justify-between border-b border-gray-200">
-            <h2 class="relative pb-2 text-xl font-bold md:text-2xl after:absolute after:-bottom-px after:left-0 after:h-1 after:w-10 after:rounded after:bg-brand">
+            <h2 class="relative pb-2 text-xl font-bold md:text-2xl after:absolute after:-bottom-px after:left-0 after:h-1 after:w-10 after:bg-brand">
                 {title}
             </h2>
             {href.map(|h| view! {
@@ -355,7 +355,7 @@ pub fn Carousel(children: Children, #[prop(optional)] autoplay: bool) -> impl In
             );
         });
     }
-    let arrow = "absolute top-1/2 z-10 hidden -translate-y-1/2 place-items-center w-9 h-9 rounded-full bg-brand text-white shadow md:grid hover:bg-brand-dark";
+    let arrow = "absolute top-1/2 z-10 hidden -translate-y-1/2 place-items-center w-9 h-9 bg-brand text-white shadow md:grid hover:bg-brand-dark";
     view! {
         <div class="relative" on:mouseenter=move |_| paused.set(true) on:mouseleave=move |_| paused.set(false)>
             <button aria-label="Previous" class=format!("{arrow} -left-4") on:click=move |_| go(-1.0)><Icon d=ic::LEFT cls="w-5 h-5"/></button>
@@ -391,7 +391,7 @@ pub fn FloatingCart() -> impl IntoView {
     view! {
         <button
             on:click=move |_| cart.open.set(true)
-            class="fixed right-0 top-1/2 z-30 hidden -translate-y-1/2 overflow-hidden rounded-l-md shadow-lg md:block"
+            class="fixed right-0 top-1/2 z-30 hidden -translate-y-1/2 overflow-hidden shadow-lg md:block"
         >
             <div class="flex flex-col items-center gap-1 bg-brand px-3 py-2 text-xs text-white">
                 <Icon d=ic::BAG cls="w-5 h-5"/>
@@ -402,7 +402,7 @@ pub fn FloatingCart() -> impl IntoView {
         <button
             aria-label="Back to top"
             on:click=move |_| window().scroll_to_with_x_and_y(0.0, 0.0)
-            class="fixed bottom-24 right-6 z-30 grid w-10 h-10 place-items-center rounded-full bg-brand text-white shadow-lg hover:bg-brand-dark"
+            class="fixed bottom-24 right-6 z-30 grid w-10 h-10 place-items-center bg-brand text-white shadow-lg hover:bg-brand-dark"
         >
             <Icon d=ic::UP cls="w-5 h-5"/>
         </button>
@@ -412,7 +412,7 @@ pub fn FloatingCart() -> impl IntoView {
             target="_blank"
             rel="noopener"
             aria-label="Chat with us"
-            class="fixed bottom-6 right-5 z-30 grid w-12 h-12 place-items-center rounded-full bg-brand text-white shadow-lg hover:bg-brand-dark"
+            class="fixed bottom-6 right-5 z-30 grid w-12 h-12 place-items-center bg-brand text-white shadow-lg hover:bg-brand-dark"
         >
             <Icon d=ic::CHAT cls="w-6 h-6"/>
         </a>
@@ -423,7 +423,7 @@ pub fn FloatingCart() -> impl IntoView {
 pub fn QtyStepper(value: Signal<u32>, on_set: impl Fn(u32) + Copy + Send + Sync + 'static) -> impl IntoView {
     let b = "grid w-8 h-8 place-items-center text-lg text-gray-600 hover:text-brand";
     view! {
-        <div class="inline-flex items-center rounded-md border border-gray-300">
+        <div class="inline-flex items-center border border-gray-300">
             <button class=b aria-label="Decrease" on:click=move |_| on_set(value.get().saturating_sub(1))>"−"</button>
             <span class="w-8 text-center text-sm font-semibold">{move || value.get()}</span>
             <button class=b aria-label="Increase" on:click=move |_| on_set(value.get() + 1)>"+"</button>
@@ -447,7 +447,7 @@ pub fn CartDrawer() -> impl IntoView {
                         when=move || { cart.count() > 0 }
                         fallback=|| view! {
                             <div class="grid h-full place-items-center text-center text-gray-500">
-                                <div><div class="text-6xl">"🛒"</div><p class="mt-3">"আপনার কার্ট খালি"</p></div>
+                                <div><div class="flex justify-center text-gray-300"><Icon d=ic::CART cls="w-16 h-16"/></div><p class="mt-3">"আপনার কার্ট খালি"</p></div>
                             </div>
                         }
                     >

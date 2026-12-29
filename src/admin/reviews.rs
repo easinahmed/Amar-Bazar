@@ -44,12 +44,12 @@ pub fn Reviews() -> impl IntoView {
                                         <div class="flex items-center gap-2">
                                             <span class="text-amber-500">{"★".repeat(r.rating.clamp(0, 5) as usize)}<span class="text-gray-300">{"★".repeat(5 - r.rating.clamp(0, 5) as usize)}</span></span>
                                             <span class="text-xs text-gray-500">{date_time(r.created_at)}</span>
-                                            <span class="ml-auto rounded bg-gray-100 px-2 text-xs">{r.status.clone()}</span>
+                                            <span class="ml-auto bg-gray-100 px-2 text-xs">{r.status.clone()}</span>
                                         </div>
                                         <p class="text-sm"><b>{r.reviewer_name.clone()}</b>{(!r.user_id.is_empty()).then_some(" ✓")}" — "<a class="text-brand" href=format!("/admin/products/{}", r.product_id)>{r.product_name.clone()}</a></p>
                                         <p class="whitespace-pre-line text-sm text-gray-700">{r.comment.clone()}</p>
                                         <div class="flex gap-2">
-                                            {r.images.iter().map(|u| view! { <a href=u.clone() target="_blank"><img src=u.clone() class="h-16 w-16 rounded object-cover" alt=""/></a> }).collect_view()}
+                                            {r.images.iter().map(|u| view! { <a href=u.clone() target="_blank"><img src=u.clone() class="h-16 w-16 object-cover" alt=""/></a> }).collect_view()}
                                         </div>
                                         <div class="flex gap-2 pt-1">
                                             {(r.status != "approved").then(|| view! { <button class=BTN_SM on:click=move |_| { set.dispatch((a.clone(), "approved".into())); }>{t("Approve", "অনুমোদন")}</button> })}

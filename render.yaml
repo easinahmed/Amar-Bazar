@@ -1,0 +1,37 @@
+# Render Blueprint — Amar Bazar backend (Rust Leptos SSR, Docker).
+# Boss: Render dashboard -> New -> Blueprint -> connect easinahmed/Amar-Bazar.
+# Values marked sync:false are entered by boss in the Render dashboard only,
+# never committed to git.
+services:
+  - type: web
+    name: amar-bazar
+    runtime: docker
+    plan: free
+    branch: main
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    envVars:
+      # MongoDB Atlas connection string — boss pastes it in Render himself.
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB
+        value: amar_bazar
+      # Render generates a strong random value; changing it signs everyone out.
+      - key: JWT_SECRET
+        generateValue: true
+      # First admin, created on boot when no admin exists yet.
+      - key: ADMIN_EMAIL
+        value: admin@amar-bazar.local
+      - key: ADMIN_PASSWORD
+        sync: false
+      # Behind HTTPS (Render + Vercel proxy), cookies must be Secure.
+      - key: COOKIE_SECURE
+        value: "1"
+      # Public base URL users actually visit (the Vercel domain), no trailing
+      # slash. Used for emailed links, Google OAuth redirect and payment
+      # callbacks. Set after the Vercel proxy is live, e.g.
+      # https://amar-bazar.vercel.app — then redeploy/restart.
+      - key: APP_URL
+        sync: false
+      - key: SITE_URL
+        sync: false

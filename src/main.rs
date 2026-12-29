@@ -29,12 +29,23 @@ async fn async_main() {
     // Expire unpaid online orders (cancel + stock release) every minute.
     server::payments::spawn_sweep();
 
+    // Render (and most PaaS) inject PORT and expect a 0.0.0.0 bind.
+    // An explicit LEPTOS_SITE_ADDR still wins; without either, Leptos
+    // defaults to 127.0.0.1:3000 for local dev.
+    if std::env::var_os("LEPTOS_SITE_ADDR").is_none() {
+        if let Ok(port) = std::env::var("PORT") {
+            if port.parse::<u16>().is_ok() {
+                std::env::set_var("LEPTOS_SITE_ADDR", format!("0.0.0.0:{port}"));
+            }
+        }
+    }
     let conf = get_configuration(None).unwrap();
     let addr = conf.leptos_options.site_addr;
     let leptos_options = conf.leptos_options;
     let routes = generate_route_list(App);
 
     let app = Router::new()
+        .route("/healthz", get(|| async { "ok" }))
         .route("/sw.js", get(server::routes::service_worker))
         .route("/api/admin-login", post(server::routes::admin_login))
         .route("/api/auth/google", get(server::routes::google_start))

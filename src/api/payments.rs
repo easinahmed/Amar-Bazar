@@ -8,7 +8,7 @@ use leptos::server_fn::codec::Json;
 
 /// Manual numbers, COD, pay mode and enabled online gateways (names/visibility only).
 #[server(input = Json)]
-pub async fn public_shop_settings() -> Result<PublicShopSettings, ServerFnError> {
+pub async fn get_public_shop_settings() -> Result<PublicShopSettings, ServerFnError> {
     crate::server::payments::public_shop().await.map_err(super::err)
 }
 

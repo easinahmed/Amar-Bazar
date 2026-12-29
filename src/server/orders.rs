@@ -173,7 +173,7 @@ pub struct CreateOpts {
     pub delivery_fee: Option<i64>,
     /// None = coupon discount.
     pub discount: Option<i64>,
-    /// cash-on-delivery | bkash | nagad
+    /// cash-on-delivery | bkash | nagad (manual) | online-bkash | online-nagad | online-sslcommerz
     pub payment_method: String,
     pub transaction_id: String,
     pub sender_number: String,
@@ -292,6 +292,10 @@ pub async fn create_order(input: &OrderInput, customer_id: &str, opts: &CreateOp
             number: rules::clean(&opts.sender_number, 20),
             ..Default::default()
         })
+    } else if let Some(gateway) = payment_method.strip_prefix("online-") {
+        // Online gateway chosen at checkout/landing: pending until start_payment +
+        // the gateway callback settle it (expiry sweep guards the unpaid window).
+        Some(PaymentInfo { gateway: gateway.to_string(), state: "pending".into(), ..Default::default() })
     } else {
         None
     };

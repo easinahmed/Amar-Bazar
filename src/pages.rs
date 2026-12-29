@@ -812,6 +812,7 @@ pub fn SearchPage() -> impl IntoView {
 #[component]
 pub fn CheckoutPage() -> impl IntoView {
     use crate::api::orders::{place_order, CartLine, OrderInput};
+    use crate::api::payments::{get_public_shop_settings, start_payment};
     use crate::model::Shipping;
     let cart = use_cart();
     let content = use_content();
@@ -825,15 +826,59 @@ pub fn CheckoutPage() -> impl IntoView {
     let coupon = RwSignal::new(String::new());
     let error = RwSignal::new(String::new());
     let done = RwSignal::new(None::<String>);
+    // Payment picker: COD / manual bKash-Nagad / online gateways per shop settings.
+    let shop = Resource::new(|| (), |_| get_public_shop_settings());
+    let payment = RwSignal::new("cash-on-delivery".to_string());
+    let txn = RwSignal::new(String::new());
+    let sender = RwSignal::new(String::new());
     let shipping = move || crate::rules::delivery_fee(&district.get());
     let discount = move || crate::rules::coupon_discount(&coupon.get(), cart.total());
     let input = "w-full border border-gray-300 px-3 py-2.5 outline-none focus:border-brand";
 
+    Effect::new(move |_| {
+        if let Some(Ok(shop)) = shop.get() {
+            let mut available: Vec<String> = vec![];
+            if shop.cod_enabled {
+                available.push("cash-on-delivery".into());
+            }
+            if !shop.manual_bkash_number.trim().is_empty() {
+                available.push("bkash".into());
+            }
+            if !shop.manual_nagad_number.trim().is_empty() {
+                available.push("nagad".into());
+            }
+            available.extend(shop.gateways_for("checkout").iter().map(|g| format!("online-{}", g.gateway)));
+            if !available.is_empty() && !available.contains(&payment.get_untracked()) {
+                payment.set(available[0].clone());
+            }
+        }
+    });
     let place = Action::new(|i: &OrderInput| place_order(i.clone()));
+    let start = Action::new(|(oid, gw, ph): &(String, String, String)| start_payment(oid.clone(), gw.clone(), ph.clone()));
+    let pending_online = RwSignal::new(None::<String>);
+    Effect::new(move |_| match start.value().get() {
+        Some(Ok(r)) => {
+            let _ = window().location().set_href(&r.redirect_url);
+        }
+        Some(Err(e)) => {
+            error.set(format!(
+                "অর্ডার হয়েছে, কিন্তু অনলাইন পেমেন্ট শুরু করা যায়নি: {} — Track order পেজ থেকে আবার চেষ্টা করুন।",
+                crate::admin::err_text(&e)
+            ));
+            done.set(pending_online.get_untracked());
+        }
+        None => {}
+    });
     Effect::new(move |_| match place.value().get() {
         Some(Ok(o)) => {
             cart.items.set(vec![]);
-            done.set(Some(o.order_id));
+            let method = payment.get_untracked();
+            if let Some(gw) = method.strip_prefix("online-") {
+                pending_online.set(Some(o.order_id.clone()));
+                start.dispatch((o.order_id.clone(), gw.to_string(), phone.get_untracked()));
+            } else {
+                done.set(Some(o.order_id));
+            }
         }
         Some(Err(e)) => error.set(crate::admin::err_text(&e)),
         None => {}
@@ -851,6 +896,10 @@ pub fn CheckoutPage() -> impl IntoView {
             "সম্পূর্ণ ঠিকানা লিখুন।"
         } else if district.get().trim().is_empty() {
             "জেলার নাম লিখুন।"
+        } else if matches!(payment.get().as_str(), "bkash" | "nagad") && txn.get().trim().is_empty() {
+            "টাকা পাঠিয়ে Transaction ID লিখুন।"
+        } else if matches!(payment.get().as_str(), "bkash" | "nagad") && !crate::rules::valid_mobile(&sender.get()) {
+            "যে নম্বর থেকে টাকা পাঠিয়েছেন সেটি লিখুন।"
         } else {
             ""
         };
@@ -875,6 +924,9 @@ pub fn CheckoutPage() -> impl IntoView {
             shipping: Shipping { full_name: name.get(), phone: phone.get(), email: email.get(), address: address.get(), district: district.get(), thana: thana.get() },
             notes: notes.get(),
             coupon_code: coupon.get(),
+            payment_method: payment.get(),
+            transaction_id: txn.get(),
+            sender_number: sender.get(),
         });
     };
 
@@ -924,12 +976,142 @@ pub fn CheckoutPage() -> impl IntoView {
                         <Show when=move || { discount() > 0 }><div class="flex justify-between text-green-700"><span>{content.get("shop.labels.discount")}</span><span>"-"{move || tk(discount())}</span></div></Show>
                         <div class="flex justify-between border-t pt-2 text-base font-bold"><span>{content.get("shop.labels.total")}</span><span class="text-brand">{move || tk(cart.total() + shipping() - discount())}</span></div>
                     </div>
-                    <p class="mt-3 bg-orange-50 px-3 py-2 text-sm">{content.get("shop.labels.cash_on_delivery")}</p>
+                    <div class="mt-4">
+                        <h3 class="mb-2 text-sm font-bold">"পেমেন্ট মাধ্যম"</h3>
+                        {move || {
+                            let shop = shop.get().and_then(Result::ok).unwrap_or_default();
+                            let total = cart.total() + shipping() - discount();
+                            let online_amount = if shop.pay_mode == "delivery_charge" && shipping() > 0 { shipping() } else { total };
+                            let mut options: Vec<(String, String, String)> = vec![];
+                            if shop.cod_enabled {
+                                options.push(("cash-on-delivery".into(), "ক্যাশ অন ডেলিভারি".into(),
+                                    if shop.cod_instructions.is_empty() { "পণ্য হাতে পেয়ে টাকা দিন".into() } else { shop.cod_instructions.clone() }));
+                            }
+                            if !shop.manual_bkash_number.trim().is_empty() {
+                                options.push(("bkash".into(), "bKash (ম্যানুয়াল)".into(),
+                                    format!("{} নম্বরে Send Money করে Transaction ID দিন", shop.manual_bkash_number.trim())));
+                            }
+                            if !shop.manual_nagad_number.trim().is_empty() {
+                                options.push(("nagad".into(), "Nagad (ম্যানুয়াল)".into(),
+                                    format!("{} নম্বরে Send Money করে Transaction ID দিন", shop.manual_nagad_number.trim())));
+                            }
+                            for g in shop.gateways_for("checkout") {
+                                options.push((format!("online-{}", g.gateway), format!("{} অনলাইন", g.name),
+                                    if shop.pay_mode == "delivery_charge" {
+                                        format!("এখন ডেলিভারি চার্জ {} দিন, বাকি টাকা ডেলিভারিতে", tk(online_amount))
+                                    } else {
+                                        format!("এখন পুরো {} অনলাইনে দিন", tk(online_amount))
+                                    }));
+                            }
+                            if options.is_empty() {
+                                options.push(("cash-on-delivery".into(), "ক্যাশ অন ডেলিভারি".into(), "পণ্য হাতে পেয়ে টাকা দিন".into()));
+                            }
+                            options.into_iter().map(|(value, label, detail)| {
+                                let v = value.clone();
+                                view! {
+                                    <label class="mb-2 flex cursor-pointer items-start gap-2 border border-gray-300 p-3">
+                                        <input type="radio" name="checkout-payment" class="mt-1"
+                                            prop:checked=move || payment.get() == v
+                                            on:change=move |_| payment.set(value.clone())/>
+                                        <span>
+                                            <span class="block text-sm font-bold">{label}</span>
+                                            <span class="block text-xs text-gray-500">{detail}</span>
+                                        </span>
+                                    </label>
+                                }
+                            }).collect_view()
+                        }}
+                        <Show when=move || matches!(payment.get().as_str(), "bkash" | "nagad")>
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <label class="block"><span class="mb-1 block text-sm">"Transaction ID *"</span><input class=input bind:value=txn/></label>
+                                <label class="block"><span class="mb-1 block text-sm">"যে নম্বর থেকে পাঠিয়েছেন *"</span><input class=input type="tel" inputmode="numeric" bind:value=sender placeholder="01XXXXXXXXX"/></label>
+                            </div>
+                        </Show>
+                    </div>
                     <Show when=move || !error.read().is_empty()><p class="mt-3 text-sm text-red-600" role="alert">{move || error.get()}</p></Show>
-                    <button type="submit" disabled=move || place.pending().get() class=format!("{BTN} mt-4 w-full py-3 disabled:opacity-60")>{content.get("shop.labels.confirm_order")}</button>
+                    <button type="submit" disabled=move || place.pending().get() || start.pending().get() class=format!("{BTN} mt-4 w-full py-3 disabled:opacity-60")>{content.get("shop.labels.confirm_order")}</button>
                 </div>
             </form>
         </Show>
+    }
+}
+
+/// /payment/result?order=ORD-..&status=paid|failed|pending|expired — where gateway
+/// callbacks land the shopper. The callback already verified server-side; this page
+/// shows the outcome and offers a retry (phone-checked) when unpaid.
+#[component]
+pub fn PaymentResultPage() -> impl IntoView {
+    use crate::api::payments::{get_public_shop_settings, payment_state, start_payment};
+    let query = use_query_map();
+    let order_id = move || query.read().get("order").unwrap_or_default();
+    let status = move || query.read().get("status").unwrap_or_default();
+    let phone = RwSignal::new(String::new());
+    let gateway = RwSignal::new(String::new());
+    let error = RwSignal::new(String::new());
+    let shop = Resource::new(|| (), |_| get_public_shop_settings());
+    let state = Action::new(|(oid, ph): &(String, String)| payment_state(oid.clone(), ph.clone()));
+    let start = Action::new(|(oid, gw, ph): &(String, String, String)| start_payment(oid.clone(), gw.clone(), ph.clone()));
+    Effect::new(move |_| match start.value().get() {
+        Some(Ok(r)) => {
+            let _ = window().location().set_href(&r.redirect_url);
+        }
+        Some(Err(e)) => error.set(crate::admin::err_text(&e)),
+        None => {}
+    });
+    let input = "w-full border border-gray-300 px-3 py-2.5 outline-none focus:border-brand";
+    view! {
+        <Title text="Payment — Amar Bazar"/>
+        <div class="mx-auto max-w-xl px-4 py-16">
+            {move || {
+                let (mark, colour, heading, body) = match status().as_str() {
+                    "paid" => ("✓", "bg-green-600", "পেমেন্ট সফল হয়েছে", "আপনার অর্ডারের টাকা পাওয়া গেছে। আমাদের প্রতিনিধি শীঘ্রই কল করে অর্ডার কনফার্ম করবেন।"),
+                    "pending" => ("…", "bg-orange-500", "পেমেন্ট যাচাই চলছে", "গেটওয়ে থেকে নিশ্চিতকরণ এখনো আসেনি। কিছুক্ষণ পর Track order পেজে অবস্থা দেখুন; টাকা কাটা হয়ে থাকলে আবার পেমেন্ট করবেন না।"),
+                    "expired" => ("!", "bg-red-600", "পেমেন্টের সময় শেষ", "নির্ধারিত সময়ে পেমেন্ট না হওয়ায় অর্ডারটি বাতিল হয়েছে। আবার অর্ডার করুন।"),
+                    _ => ("!", "bg-red-600", "পেমেন্ট হয়নি", "পেমেন্ট সম্পন্ন হয়নি। নিচে মোবাইল নম্বর দিয়ে আবার চেষ্টা করতে পারেন।"),
+                };
+                view! {
+                    <div class="bg-white p-6 text-center shadow-sm">
+                        <div class=format!("mx-auto grid h-16 w-16 place-items-center text-3xl font-bold text-white {colour}")>{mark}</div>
+                        <h1 class="mt-4 text-2xl font-bold">{heading}</h1>
+                        <p class="mt-2 text-gray-600">{body}</p>
+                        <p class="mt-2 text-gray-600">"অর্ডার আইডি: "<b class="font-mono">{order_id()}</b></p>
+                    </div>
+                }
+            }}
+            <Show when=move || matches!(status().as_str(), "failed" | "pending")>
+                <div class="mt-4 space-y-3 bg-white p-6 shadow-sm">
+                    <h2 class="font-bold">"আবার পেমেন্ট করুন"</h2>
+                    <label class="block"><span class="mb-1 block text-sm">"অর্ডারের মোবাইল নম্বর"</span>
+                        <input class=input type="tel" inputmode="numeric" bind:value=phone placeholder="01XXXXXXXXX"/></label>
+                    <div class="flex flex-wrap gap-2">
+                        {move || shop.get().and_then(Result::ok).map(|s| s.gateways).unwrap_or_default().into_iter().map(|g| {
+                            let gw = g.gateway.clone();
+                            view! {
+                                <button type="button" class=BTN_OUT
+                                    on:click=move |_| {
+                                        error.set(String::new());
+                                        gateway.set(gw.clone());
+                                        state.dispatch((order_id(), phone.get()));
+                                        start.dispatch((order_id(), gw.clone(), phone.get()));
+                                    }>
+                                    {g.name.clone()}
+                                </button>
+                            }
+                        }).collect_view()}
+                    </div>
+                    {move || state.value().get().map(|r| match r {
+                        Ok(v) if v.state == "paid" => view! { <p class="text-sm font-semibold text-green-700">"এই অর্ডার ইতিমধ্যে পরিশোধিত।"</p> }.into_any(),
+                        Ok(v) => view! { <p class="text-sm text-gray-600">{format!("বর্তমান অবস্থা: {}", v.state)}</p> }.into_any(),
+                        Err(e) => view! { <p class="text-sm text-red-600">{crate::admin::err_text(&e)}</p> }.into_any(),
+                    })}
+                    <Show when=move || !error.read().is_empty()><p class="text-sm text-red-600" role="alert">{move || error.get()}</p></Show>
+                </div>
+            </Show>
+            <div class="mt-6 flex justify-center gap-3">
+                <a href="/track-order" class=BTN_OUT>"অর্ডার ট্র্যাক করুন"</a>
+                <a href="/" class=BTN>"কেনাকাটা চালিয়ে যান"</a>
+            </div>
+        </div>
     }
 }
 

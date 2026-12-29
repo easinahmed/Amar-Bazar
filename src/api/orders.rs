@@ -20,6 +20,11 @@ pub struct OrderInput {
     pub shipping: Shipping,
     pub notes: String,
     pub coupon_code: String,
+    /// cash-on-delivery | bkash | nagad (manual) | online-<gateway>; empty = COD.
+    pub payment_method: String,
+    /// Manual bKash/Nagad only.
+    pub transaction_id: String,
+    pub sender_number: String,
 }
 
 /// Panel-created order: same lines/shipping as checkout, plus staff choices.
@@ -133,9 +138,31 @@ pub const MAX_BULK: usize = 100;
 pub async fn place_order(input: OrderInput) -> Result<Order, ServerFnError> {
     let user = crate::server::auth::current_user().await;
     let customer_id = user.as_ref().map(|u| u.id.clone()).unwrap_or_default();
-    let order = crate::server::orders::create_order(&input, &customer_id, &Default::default())
-        .await
-        .map_err(super::err)?;
+    // Payment choice is checked against shop/payment settings, never trusted.
+    let public = crate::server::payments::public_shop().await.map_err(super::err)?;
+    let method = if input.payment_method.trim().is_empty() { "cash-on-delivery" } else { input.payment_method.trim() };
+    match method {
+        "cash-on-delivery" if public.cod_enabled => {}
+        "bkash" if !public.manual_bkash_number.trim().is_empty() => {}
+        "nagad" if !public.manual_nagad_number.trim().is_empty() => {}
+        m if m.strip_prefix("online-").map(|gw| public.gateways_for("checkout").iter().any(|g| g.gateway == gw)).unwrap_or(false) => {}
+        _ => return Err(super::err("Choose a payment method available at checkout")),
+    }
+    if matches!(method, "bkash" | "nagad") {
+        if input.transaction_id.trim().is_empty() {
+            return Err(super::err("Enter the Transaction ID after sending the money"));
+        }
+        if !crate::rules::valid_mobile(&input.sender_number) {
+            return Err(super::err("Enter the number you sent the money from"));
+        }
+    }
+    let opts = crate::server::orders::CreateOpts {
+        payment_method: method.to_string(),
+        transaction_id: input.transaction_id.clone(),
+        sender_number: input.sender_number.clone(),
+        ..Default::default()
+    };
+    let order = crate::server::orders::create_order(&input, &customer_id, &opts).await.map_err(super::err)?;
     Ok(crate::rules::customer_view(order))
 }
 
@@ -276,8 +303,8 @@ pub async fn update_order(id: String, patch: OrderPatch) -> Result<Order, Server
         if !matches!(ps.as_str(), "verified" | "unverified") {
             return Err(super::err("Payment status is verified or unverified"));
         }
-        let Some(p) = o.payment.as_mut().filter(|p| !p.transaction_id.is_empty()) else {
-            return Err(super::err("This order has no bKash or Nagad payment to verify"));
+        let Some(p) = o.payment.as_mut().filter(|p| p.gateway.is_empty() && !p.transaction_id.is_empty()) else {
+            return Err(super::err("This order has no manual bKash or Nagad payment to verify (online payments verify via the gateway)"));
         };
         p.status = ps.clone();
         let verified = ps == "verified";
@@ -355,7 +382,7 @@ pub async fn manual_create_order(input: ManualOrderInput) -> Result<Order, Serve
     if input.delivery_fee.map(|f| f < 0).unwrap_or(false) || input.discount < 0 {
         return Err(super::err("Delivery charge and discount cannot be negative"));
     }
-    let order_input = OrderInput { items: input.items, shipping: input.shipping, notes: input.notes, coupon_code: String::new() };
+    let order_input = OrderInput { items: input.items, shipping: input.shipping, notes: input.notes, ..Default::default() };
     let opts = CreateOpts {
         delivery_fee: input.delivery_fee,
         discount: Some(input.discount),

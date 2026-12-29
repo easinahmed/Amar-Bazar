@@ -429,9 +429,11 @@ pub async fn test(provider: &str) -> Result<CourierTestResult, ServerFnError> {
 
 // ---------- dispatch / status ----------
 
-/// Cash to collect: nothing when a manual payment is already verified, else the full total.
+/// Cash to collect: the full total, minus what was already paid and verified.
+/// Manual verified = paid in full; online delivery-charge-only leaves the rest COD.
 fn cod_amount(o: &Order) -> i64 {
     match &o.payment {
+        Some(p) if p.status == "verified" && p.paid_amount > 0 => (o.total - p.paid_amount).max(0),
         Some(p) if p.status == "verified" => 0,
         _ => o.total.max(0),
     }
@@ -632,5 +634,8 @@ mod tests {
         assert_eq!(cod_amount(&o), 1200);
         o.payment = Some(PaymentInfo { status: "verified".into(), ..Default::default() });
         assert_eq!(cod_amount(&o), 0);
+        // Delivery-charge-only online payment: rest is collected on delivery.
+        o.payment = Some(PaymentInfo { status: "verified".into(), state: "paid".into(), paid_amount: 70, ..Default::default() });
+        assert_eq!(cod_amount(&o), 1130);
     }
 }

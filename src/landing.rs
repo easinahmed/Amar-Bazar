@@ -974,6 +974,7 @@ fn OrderForm(
     ad: String,
 ) -> impl IntoView {
     use crate::api::landing::{landing_order, LandingOrderInput, LandingOrderResult};
+    use crate::api::payments::{get_public_shop_settings, start_payment};
     let t = template(&page.template);
     let accent = accent_of(&page);
     let qty = RwSignal::new(1i64);
@@ -996,6 +997,41 @@ fn OrderForm(
     let error = RwSignal::new(String::new());
     let done = RwSignal::new(None::<LandingOrderResult>);
     let act = Action::new(|i: &LandingOrderInput| landing_order(i.clone()));
+    let shop = Resource::new(|| (), |_| get_public_shop_settings());
+    let page_pay = page.payment.clone();
+    Effect::new(move |_| {
+        if let Some(Ok(shop)) = shop.get() {
+            let mut available: Vec<String> = vec![];
+            if page_pay.cod_enabled {
+                available.push("cash-on-delivery".into());
+            }
+            if !page_pay.bkash_number.trim().is_empty() {
+                available.push("bkash".into());
+            }
+            if !page_pay.nagad_number.trim().is_empty() {
+                available.push("nagad".into());
+            }
+            if page_pay.online_enabled {
+                available.extend(shop.gateways_for("landing").iter().map(|g| format!("online-{}", g.gateway)));
+            }
+            if !available.is_empty() && !available.contains(&payment.get_untracked()) {
+                payment.set(available[0].clone());
+            }
+        }
+    });
+    let start = Action::new(|(oid, gw, ph): &(String, String, String)| start_payment(oid.clone(), gw.clone(), ph.clone()));
+    let pending_online = RwSignal::new(None::<LandingOrderResult>);
+    Effect::new(move |_| match start.value().get() {
+        Some(Ok(r)) => run_js(&format!("location.href={:?}", r.redirect_url)),
+        Some(Err(e)) => {
+            error.set(format!(
+                "অর্ডার হয়েছে, কিন্তু অনলাইন পেমেন্ট শুরু করা যায়নি: {}",
+                crate::admin::err_text(&e)
+            ));
+            done.set(pending_online.get_untracked());
+        }
+        None => {}
+    });
     let pixel_id = page.meta_pixel_id.clone();
     Effect::new(move |_| match act.value().get() {
         Some(Ok(r)) => {
@@ -1005,7 +1041,13 @@ fn OrderForm(
                     r.total, r.order_id
                 ));
             }
-            done.set(Some(r));
+            let method = payment.get_untracked();
+            if let Some(gw) = method.strip_prefix("online-") {
+                pending_online.set(Some(r.clone()));
+                start.dispatch((r.order_id.clone(), gw.to_string(), phone.get_untracked()));
+            } else {
+                done.set(Some(r));
+            }
         }
         Some(Err(e)) => error.set(crate::admin::err_text(&e)),
         None => {}
@@ -1089,19 +1131,20 @@ fn OrderForm(
     );
     let bkash_detail = StoredValue::new(format!("{} নম্বরে Send Money করে Transaction ID দিন", pay.bkash_number.trim()));
     let nagad_detail = StoredValue::new(format!("{} নম্বরে Send Money করে Transaction ID দিন", pay.nagad_number.trim()));
-    let pay_option = move |value: &'static str, label: String, detail: String| {
+    let pay_option = move |value: String, label: String, detail: String| {
         let border = t.border;
         let accent = accent.get_value();
+        let (v_style, v_checked, v_change) = (value.clone(), value.clone(), value.clone());
         view! {
             <label class="flex cursor-pointer items-start gap-2 p-3"
                 style=move || format!(
                     "border:2px solid {};background:{}",
-                    if payment.get() == value { accent.clone() } else { border.to_string() },
+                    if payment.get() == v_style { accent.clone() } else { border.to_string() },
                     t.surface
                 )>
                 <input type="radio" name="lp-payment" class="mt-1"
-                    prop:checked=move || payment.get() == value
-                    on:change=move |_| payment.set(value.to_string())/>
+                    prop:checked=move || payment.get() == v_checked
+                    on:change=move |_| payment.set(v_change.clone())/>
                 <span>
                     <span class="block font-bold">{label}</span>
                     {(!detail.is_empty()).then(|| view! {
@@ -1227,24 +1270,46 @@ fn OrderForm(
                         <span class=label_cls>"পেমেন্ট মাধ্যম"</span>
                         <div class="space-y-2">
                             {cod_on.then(|| pay_option(
-                                "cash-on-delivery",
+                                "cash-on-delivery".to_string(),
                                 "ক্যাশ অন ডেলিভারি".to_string(),
                                 "পণ্য হাতে পেয়ে ডেলিভারি ম্যানকে টাকা দিন".to_string(),
                             ))}
                             {bkash_on.then(|| pay_option(
-                                "bkash",
+                                "bkash".to_string(),
                                 "bKash (ম্যানুয়াল)".to_string(),
                                 bkash_detail.get_value(),
                             ))}
                             {nagad_on.then(|| pay_option(
-                                "nagad",
+                                "nagad".to_string(),
                                 "Nagad (ম্যানুয়াল)".to_string(),
                                 nagad_detail.get_value(),
                             ))}
                             {online_on.then(|| view! {
-                                <p class="p-3 text-sm" style=format!("border:2px dashed {};color:{}", t.border, t.muted)>
-                                    "অনলাইন পেমেন্ট (কার্ড/মোবাইল ব্যাংকিং) শীঘ্রই আসছে — এখন ক্যাশ অন ডেলিভারি বা ম্যানুয়াল পেমেন্টে অর্ডার করুন।"
-                                </p>
+                                {move || {
+                                    let shop = shop.get().and_then(Result::ok).unwrap_or_default();
+                                    let gateways = shop.gateways_for("landing");
+                                    if gateways.is_empty() {
+                                        view! {
+                                            <p class="p-3 text-sm" style=format!("border:2px dashed {};color:{}", t.border, t.muted)>
+                                                "অনলাইন পেমেন্ট এখন চালু নেই — ক্যাশ অন ডেলিভারি বা ম্যানুয়াল পেমেন্টে অর্ডার করুন।"
+                                            </p>
+                                        }.into_any()
+                                    } else {
+                                        let total = totals().2;
+                                        let online_amount = if shop.pay_mode == "delivery_charge" && delivery() > 0 { delivery() } else { total };
+                                        gateways.into_iter().map(|g| {
+                                            pay_option(
+                                                format!("online-{}", g.gateway),
+                                                format!("{} অনলাইন", g.name),
+                                                if shop.pay_mode == "delivery_charge" {
+                                                    format!("এখন ডেলিভারি চার্জ {} দিন, বাকি টাকা ডেলিভারিতে", tk(online_amount))
+                                                } else {
+                                                    format!("এখন পুরো {} অনলাইনে দিন", tk(online_amount))
+                                                },
+                                            )
+                                        }).collect_view().into_any()
+                                    }
+                                }}
                             })}
                         </div>
                     </div>
@@ -1283,7 +1348,7 @@ fn OrderForm(
                             style=format!("background:{};color:#ffffff", accent.get_value())>{move || error.get()}</p>
                     </Show>
                     }}
-                    <button type="submit" disabled=move || act.pending().get()
+                    <button type="submit" disabled=move || act.pending().get() || start.pending().get()
                         class="w-full py-4 text-xl font-extrabold disabled:opacity-60"
                         style=format!("background:{};color:{};{}", accent.get_value(), on_accent(&accent.get_value()), t.button)>
                         {move || if act.pending().get() { "অর্ডার হচ্ছে…".to_string() } else { button_label.get_value() }}

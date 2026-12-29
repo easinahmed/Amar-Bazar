@@ -14,7 +14,7 @@ pub struct LandingOrderInput {
     pub phone: String,
     pub address: String,
     pub district: String,
-    /// cash-on-delivery | bkash | nagad
+    /// cash-on-delivery | bkash | nagad (manual) | online-<gateway>
     pub payment_method: String,
     pub transaction_id: String,
     pub sender_number: String,
@@ -90,11 +90,20 @@ pub async fn landing_order(input: LandingOrderInput) -> Result<LandingOrderResul
     // Payment rules come from the page, with shop numbers as fallback.
     let public = landing::public_page(&page).await;
     let method = input.payment_method.as_str();
+    // Online needs the page flag AND a gateway shown on landing pages.
+    let online_ok = public.payment.online_enabled
+        && match method.strip_prefix("online-") {
+            Some(gw) => crate::server::payments::public_shop()
+                .await
+                .map(|shop| shop.gateways_for("landing").iter().any(|g| g.gateway == gw))
+                .unwrap_or(false),
+            None => false,
+        };
     match method {
         "cash-on-delivery" if public.payment.cod_enabled => {}
         "bkash" if !public.payment.bkash_number.trim().is_empty() => {}
         "nagad" if !public.payment.nagad_number.trim().is_empty() => {}
-        "online" => return Err(super::err("Online payment is not available yet; please choose cash on delivery or manual payment")),
+        m if m.starts_with("online-") && online_ok => {}
         _ => return Err(super::err("Choose a payment method available on this page")),
     }
     if matches!(method, "bkash" | "nagad") {
@@ -122,8 +131,7 @@ pub async fn landing_order(input: LandingOrderInput) -> Result<LandingOrderResul
             district: input.district.clone(),
             thana: String::new(),
         },
-        notes: String::new(),
-        coupon_code: String::new(),
+        ..Default::default()
     };
     let opts = CreateOpts {
         delivery_fee: None,

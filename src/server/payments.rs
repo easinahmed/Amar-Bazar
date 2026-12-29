@@ -64,7 +64,8 @@ pub fn amount_matches(gateway_amount: &str, expected_taka: i64) -> bool {
 /// already cancelled by the sweep).
 pub fn can_transition(from: &str, to: &str) -> bool {
     match (from, to) {
-        ("pending", "paid" | "failed" | "expired") => true,
+        ("pending" | "failed", "expired") => true,
+        ("pending", "paid" | "failed") => true,
         ("failed" | "expired", "paid") => true,
         (a, b) => a == b,
     }
@@ -699,6 +700,10 @@ pub async fn settle(payment: &Payment, state: &str, txn_id: &str, risky: bool, r
         }
         info.gateway = p.gateway.clone();
         info.state = state.to_string();
+        if state == "pending" {
+            info.transaction_id.clear();
+            info.risky = false;
+        }
         info.payment_id = p.id.clone();
         info.expires_at = p.expires_at;
         if risky {
@@ -1122,7 +1127,7 @@ mod tests {
         assert!(can_transition("expired", "paid"));
         assert!(!can_transition("paid", "failed"));
         assert!(!can_transition("paid", "expired"));
-        assert!(!can_transition("failed", "expired"));
+        assert!(can_transition("failed", "expired")); // retry window ran out
         assert!(can_transition("pending", "pending"));
     }
 

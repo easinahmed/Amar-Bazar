@@ -155,6 +155,7 @@ pub fn App() -> impl IntoView {
                     <Route path=(StaticSegment("category"), ParamSegment("slug")) view=CategoryPage/>
                     <Route path=StaticSegment("search") view=SearchPage/>
                     <Route path=StaticSegment("checkout") view=CheckoutPage/>
+                    <Route path=(StaticSegment("payment"), StaticSegment("result")) view=PaymentResultPage/>
                     <Route path=StaticSegment("login") view=crate::account::LoginPage/>
                     <Route path=StaticSegment("account") view=crate::account::AccountPage/>
                     <Route path=StaticSegment("track-order") view=crate::account::TrackOrderPage/>

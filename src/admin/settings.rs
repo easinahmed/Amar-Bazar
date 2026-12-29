@@ -315,6 +315,14 @@ fn GatewayForm(initial: PaymentSettings) -> impl IntoView {
                                 }}
                             </span>
                         </div>
+                        <p class="text-xs text-gray-500">
+                            {t("Callback URL (on this site; set SITE_URL in production): ", "কলব্যাক URL (এই সাইটে; প্রোডাকশনে SITE_URL সেট করুন): ")}
+                            <span class="font-mono">{match key {
+                                "bkash" => "/api/payments/bkash/callback",
+                                "nagad" => "/api/payments/nagad/callback",
+                                _ => "/api/payments/sslcommerz/ipn (+ /success /fail /cancel)",
+                            }}</span>
+                        </p>
                     </div>
                 }
             }).collect_view()}

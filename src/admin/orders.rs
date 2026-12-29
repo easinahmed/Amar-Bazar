@@ -2,6 +2,7 @@ use super::*;
 use crate::api::catalog::admin_products;
 use crate::api::courier::bulk_dispatch;
 use crate::api::orders::*;
+use crate::api::payments::check_payment_status;
 use crate::model::{tk, Order, Product, Shipping, ORDER_STATUSES};
 use leptos_router::hooks::{use_navigate, use_params_map, use_query_map};
 
@@ -135,6 +136,9 @@ pub fn Orders() -> impl IntoView {
                     <option value="cod">"Cash on delivery"</option>
                     <option value="bkash">"bKash"</option>
                     <option value="nagad">"Nagad"</option>
+                    <option value="online-bkash">"bKash online"</option>
+                    <option value="online-nagad">"Nagad online"</option>
+                    <option value="online-sslcommerz">"SSLCommerz"</option>
                 </select>
                 <select class=INPUT aria-label="Sort" on:change=move |ev| { let v = event_target_value(&ev); set_q(&|q| q.sort = v.clone()) }>
                     <option value="-created_at">{t("Newest", "নতুন আগে")}</option>
@@ -328,6 +332,17 @@ fn OrderView(d: OrderDetail, reload: Callback<()>) -> impl IntoView {
         Some(Err(e)) => error.set(err_text(&e)),
         None => {}
     });
+    let oid = o.order_id.clone();
+    let check_act = Action::new(move |_: &()| check_payment_status(oid.clone()));
+    let check_msg = RwSignal::new(String::new());
+    Effect::new(move |_| match check_act.value().get() {
+        Some(Ok(v)) => {
+            check_msg.set(v.message.clone());
+            reload.run(());
+        }
+        Some(Err(e)) => check_msg.set(err_text(&e)),
+        None => {}
+    });
 
     // Delete (admin only) + print links
     let me = expect_context::<MeResource>();
@@ -483,17 +498,65 @@ fn OrderView(d: OrderDetail, reload: Callback<()>) -> impl IntoView {
                         </p>
                     })}
                     <p class="mt-1 text-xs text-gray-500">{t("Payment: ", "পেমেন্ট: ")}{o.payment_method.clone()}</p>
-                    {o.payment.clone().filter(|p| !p.transaction_id.is_empty()).map(|p| {
-                        let verified = p.status == "verified";
-                        view! {
-                            <div class="mt-2 bg-gray-50 p-2 text-xs">
-                                <p>"TrxID: "<b>{p.transaction_id.clone()}</b>" · "{p.number.clone()}</p>
-                                <button class=BTN_GHOST on:click=move |_| { pay_act.dispatch(if verified { "unverified".into() } else { "verified".into() }); }>
-                                    {if verified { "✓ Verified — undo" } else { "Mark verified" }}
-                                </button>
-                            </div>
+                </div>
+
+                <div class=CARD>
+                    <h2 class="mb-2 font-semibold">{t("Payment", "পেমেন্ট")}</h2>
+                    {match o.payment.clone() {
+                        None => view! { <p class="text-sm text-gray-500">{t("Cash on delivery — nothing paid online.", "ক্যাশ অন ডেলিভারি — অনলাইনে কিছু পরিশোধ হয়নি।")}</p> }.into_any(),
+                        Some(p) if p.gateway.is_empty() => {
+                            let verified = p.status == "verified";
+                            view! {
+                                <div class="space-y-2 text-sm">
+                                    <p>{t("Manual payment", "ম্যানুয়াল পেমেন্ট")}" · "{if verified { t("Verified", "যাচাই করা") } else { t("Unverified", "যাচাই বাকি") }}</p>
+                                    {(!p.transaction_id.is_empty()).then(|| view! {
+                                        <p class="text-xs">"TrxID: "<b>{p.transaction_id.clone()}</b>" · "{p.number.clone()}</p>
+                                    })}
+                                    <button class=BTN_GHOST on:click=move |_| { pay_act.dispatch(if verified { "unverified".into() } else { "verified".into() }); }>
+                                        {if verified { t("Verified — undo", "যাচাই করা — ফেরত নিন") } else { t("Mark verified", "যাচাই করা হিসেবে চিহ্নিত করুন") }}
+                                    </button>
+                                </div>
+                            }.into_any()
                         }
-                    })}
+                        Some(p) => {
+                            let txn = p.transaction_id.clone();
+                            let txn_copy = txn.clone();
+                            view! {
+                                <div class="space-y-2 text-sm">
+                                    <p><b>{crate::model::gateway_name(&p.gateway)}</b>" · "{p.state.clone()}
+                                        {(p.state == "paid").then(|| format!(" · {}", tk(p.paid_amount)))}
+                                    </p>
+                                    {p.risky.then(|| view! {
+                                        <p class="bg-red-50 px-2 py-1 text-xs font-semibold text-red-700">
+                                            {t("Risky transaction (SSLCommerz risk flag) — verify before shipping.", "ঝুঁকিপূর্ণ লেনদেন (SSLCommerz risk flag) — পাঠানোর আগে যাচাই করুন।")}
+                                        </p>
+                                    })}
+                                    {(!txn.is_empty()).then(|| view! {
+                                        <p class="flex items-center gap-2 text-xs">
+                                            <span>"TrxID: "<b class="font-mono">{txn.clone()}</b></span>
+                                            <button class=BTN_GHOST on:click=move |_| {
+                                                let safe: String = txn_copy.chars().filter(|c| c.is_ascii_alphanumeric() || "-_".contains(*c)).collect();
+                                                crate::landing::run_js(&format!("navigator.clipboard&&navigator.clipboard.writeText('{safe}')"));
+                                            }>{t("Copy", "কপি")}</button>
+                                        </p>
+                                    })}
+                                    {(p.paid_at > 0).then(|| view! {
+                                        <p class="text-xs text-gray-500">{t("Paid at ", "পরিশোধের সময় ")}{date_time(p.paid_at)}</p>
+                                    })}
+                                    {(p.state == "pending" && p.expires_at > 0).then(|| view! {
+                                        <p class="text-xs text-gray-500">{t("Expires at ", "মেয়াদ শেষ ")}{date_time(p.expires_at)}</p>
+                                    })}
+                                    <button class=BTN_GHOST disabled=move || check_act.pending().get()
+                                        on:click=move |_| { check_msg.set(String::new()); check_act.dispatch(()); }>
+                                        {t("Check status with gateway", "গেটওয়েতে অবস্থা যাচাই করুন")}
+                                    </button>
+                                    <Show when=move || !check_msg.read().is_empty()>
+                                        <p class="text-xs text-gray-600">{move || check_msg.get()}</p>
+                                    </Show>
+                                </div>
+                            }.into_any()
+                        }
+                    }}
                 </div>
 
                 <CourierPanel order=order_for_courier reload/>

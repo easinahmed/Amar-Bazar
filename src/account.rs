@@ -3,6 +3,7 @@
 use crate::admin::{err_text, status_label, StatusBadge};
 use crate::api::auth::{login, logout, me, register};
 use crate::api::orders::{cancel_my_order, my_orders, track_order};
+use crate::api::payments::{get_public_shop_settings, start_payment};
 use crate::model::{tk, Order};
 use crate::ui::{BTN, BTN_OUT};
 use leptos::prelude::*;
@@ -60,10 +61,58 @@ pub fn LoginPage() -> impl IntoView {
     }
 }
 
+/// Retry an unpaid online payment from account/track: gateway buttons per shop
+/// settings, phone-checked server-side.
 #[component]
-fn OrderCard(o: Order, #[prop(optional)] on_cancel: Option<Callback<String>>) -> impl IntoView {
+fn RetryPayment(order_id: String, phone: String) -> impl IntoView {
+    let shop = Resource::new(|| (), |_| get_public_shop_settings());
+    let error = RwSignal::new(String::new());
+    let start = Action::new(|(oid, gw, ph): &(String, String, String)| start_payment(oid.clone(), gw.clone(), ph.clone()));
+    Effect::new(move |_| match start.value().get() {
+        Some(Ok(r)) => {
+            let _ = window().location().set_href(&r.redirect_url);
+        }
+        Some(Err(e)) => error.set(err_text(&e)),
+        None => {}
+    });
+    let oid = StoredValue::new(order_id);
+    let phone = StoredValue::new(phone);
+    view! {
+        <div class="mt-3">
+            <p class="text-sm font-semibold">"অনলাইন পেমেন্ট বাকি আছে — আবার চেষ্টা করুন:"</p>
+            <div class="mt-2 flex flex-wrap gap-2">
+                {move || shop.get().and_then(Result::ok).map(|s| s.gateways).unwrap_or_default().into_iter().map(|g| {
+                    let gw = g.gateway.clone();
+                    view! {
+                        <button class=BTN_OUT disabled=move || start.pending().get()
+                            on:click=move |_| { start.dispatch((oid.get_value(), gw.clone(), phone.get_value())); }>
+                            {g.name.clone()}
+                        </button>
+                    }
+                }).collect_view()}
+            </div>
+            <Show when=move || !error.read().is_empty()><p class="mt-2 text-sm text-red-600">{move || error.get()}</p></Show>
+        </div>
+    }
+}
+
+#[component]
+fn OrderCard(o: Order, #[prop(optional)] on_cancel: Option<Callback<String>>, #[prop(optional)] phone: String) -> impl IntoView {
     let can_cancel = on_cancel.is_some() && crate::rules::customer_can_cancel(&o.status);
     let id = o.order_id.clone();
+    let pay_phone = if phone.is_empty() { o.phone.clone() } else { phone };
+    let unpaid_online = o.status != "Cancelled"
+        && o.payment.as_ref().map(|p| p.online_unpaid()).unwrap_or(false);
+    let pay_label = o.payment.as_ref().filter(|p| !p.gateway.is_empty()).map(|p| {
+        let name = crate::model::gateway_name(&p.gateway);
+        match p.state.as_str() {
+            "paid" => format!("{name}: পরিশোধিত {}", tk(p.paid_amount)),
+            "pending" => format!("{name}: পেমেন্ট বাকি"),
+            "failed" => format!("{name}: পেমেন্ট হয়নি"),
+            "expired" => format!("{name}: পেমেন্টের সময় শেষ"),
+            _ => format!("{name}: {}", p.state),
+        }
+    });
     view! {
         <div class=" bg-white p-4 shadow-sm">
             <div class="flex flex-wrap items-center gap-3">
@@ -78,6 +127,8 @@ fn OrderCard(o: Order, #[prop(optional)] on_cancel: Option<Callback<String>>) ->
             <ol class="mt-3 flex flex-wrap gap-2 text-xs text-gray-500">
                 {o.status_history.iter().map(|e| view! { <li>{status_label(&e.status, true)}" · "{crate::rules::dhaka_datetime(e.at)}</li> }).collect_view()}
             </ol>
+            {pay_label.map(|label| view! { <p class="mt-2 text-sm text-gray-600">{label}</p> })}
+            {unpaid_online.then(|| view! { <RetryPayment order_id=o.order_id.clone() phone=pay_phone.clone()/> })}
             {can_cancel.then(|| view! {
                 <button class="mt-3 text-sm font-semibold text-red-600 hover:underline" on:click=move |_| if let Some(c) = on_cancel { c.run(id.clone()) }>"অর্ডার বাতিল করুন"</button>
             })}
@@ -151,7 +202,7 @@ pub fn TrackOrderPage() -> impl IntoView {
                 <button type="submit" class=BTN>"খুঁজুন"</button>
             </form>
             {move || act.value().get().map(|r| match r {
-                Ok(o) => view! { <OrderCard o/> }.into_any(),
+                Ok(o) => view! { <OrderCard o phone=phone.get_untracked()/> }.into_any(),
                 Err(e) => view! { <p class="text-red-600">{err_text(&e)}</p> }.into_any(),
             })}
         </div>

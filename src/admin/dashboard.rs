@@ -42,6 +42,21 @@ pub fn Dashboard() -> impl IntoView {
                 })}
             </Transition>
 
+            <Transition fallback=|| ()>
+                {move || sum.get().and_then(Result::ok).map(|s| view! {
+                    <div class=CARD>
+                        <h3 class="mb-2 font-semibold">{t("Needs attention", "মনোযোগ দরকার")}</h3>
+                        <ul class="divide-y divide-gray-100">
+                            <Attention href="/admin/orders?status=processing" n=s.pending_orders label=t("Orders to process", "প্রসেস বাকি অর্ডার")/>
+                            <Attention href="/admin/inventory" n=s.low_stock label=t("Low-stock products", "স্টক কম পণ্য")/>
+                            <Attention href="/admin/tasks" n=s.open_tasks label=t("Open tasks", "খোলা টাস্ক")/>
+                            <Attention href="/admin/conversations" n=s.unread_chats label=t("Unread chats", "অপঠিত চ্যাট")/>
+                            <Attention href="/admin/reviews" n=s.pending_reviews label=t("Reviews waiting", "অপেক্ষমাণ রিভিউ")/>
+                        </ul>
+                    </div>
+                })}
+            </Transition>
+
             <Transition fallback=Loading>
                 {move || data.get().map(|r| match r {
                     Err(e) => view! { <p class="text-red-600">{err_text(&e)}</p> }.into_any(),
@@ -59,6 +74,18 @@ fn Counter(href: &'static str, n: u64, label: impl Fn() -> &'static str + Send +
             <p class="text-2xl font-bold">{n}</p>
             <p class="text-xs text-gray-500">{label}</p>
         </a>
+    }
+}
+
+#[component]
+fn Attention(href: &'static str, n: u64, label: impl Fn() -> &'static str + Send + Sync + 'static) -> impl IntoView {
+    view! {
+        <li>
+            <a href=href class="flex items-center justify-between py-2 text-sm hover:text-brand">
+                <span>{label}</span>
+                <span class={if n > 0 { "bg-red-600 px-2 py-0.5 text-xs font-bold text-white" } else { "bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-500" }}>{n}</span>
+            </a>
+        </li>
     }
 }
 

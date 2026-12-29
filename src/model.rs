@@ -647,6 +647,9 @@ pub struct PublicUser {
     pub notify_task: bool,
     #[serde(default = "yes")]
     pub notify_message: bool,
+    /// Email confirmed via verification link (or Google sign-in).
+    #[serde(default)]
+    pub email_verified: bool,
 }
 
 impl Default for PublicUser {
@@ -663,6 +666,7 @@ impl Default for PublicUser {
             notify_new_order: true,
             notify_task: true,
             notify_message: true,
+            email_verified: false,
         }
     }
 }
@@ -1718,6 +1722,222 @@ impl LandingStats {
     }
 }
 
+// ---------- notifications: push, SMS, email (Phase 10) ----------
+
+/// One browser push subscription (`push_subscriptions`, endpoint unique). Guests have
+/// an empty `customer_id`; `phone` (normalised) links a guest device to their orders.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct PushSubscription {
+    #[serde(rename = "_id")]
+    pub id: String,
+    pub endpoint: String,
+    /// Browser ECDH public key, base64url uncompressed point.
+    pub p256dh: String,
+    /// Subscription auth secret, base64url.
+    pub auth: String,
+    pub customer_id: String,
+    pub phone: String,
+    /// Marketing campaigns may go to this device.
+    #[serde(default = "yes")]
+    pub offers_allowed: bool,
+    /// Order-status updates may go to this device.
+    #[serde(default = "yes")]
+    pub order_updates: bool,
+    /// bn | en — language for order-update messages.
+    pub lang: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+impl Default for PushSubscription {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            endpoint: String::new(),
+            p256dh: String::new(),
+            auth: String::new(),
+            customer_id: String::new(),
+            phone: String::new(),
+            offers_allowed: true,
+            order_updates: true,
+            lang: "bn".into(),
+            created_at: 0,
+            updated_at: 0,
+        }
+    }
+}
+
+/// One campaign send (`notification_campaigns`); counts fill in as the background
+/// sender works. status: sending | done | failed.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct NotificationCampaign {
+    #[serde(rename = "_id")]
+    pub id: String,
+    /// push | sms | both
+    pub channel: String,
+    /// everyone | ordered | registered | guests | one
+    pub audience: String,
+    /// For audience "one": the normalised phone.
+    pub audience_phone: String,
+    pub title: String,
+    pub message: String,
+    pub link: String,
+    pub picture: String,
+    pub push_recipients: i64,
+    pub sms_recipients: i64,
+    pub push_sent: i64,
+    pub push_failed: i64,
+    pub sms_sent: i64,
+    pub sms_failed: i64,
+    pub status: String,
+    pub sender: Actor,
+    pub error: String,
+    pub created_at: i64,
+    pub finished_at: i64,
+}
+
+/// Notification settings, one document (`notification_settings`, `_id` = "notifications").
+/// Secrets (BulkSMSBD key, SMTP password, VAPID private key) live server-side only:
+/// `masked()` is the only form that may reach the client, and the VAPID private key
+/// is blanked entirely there.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct NotificationSettings {
+    #[serde(rename = "_id")]
+    pub id: String,
+    // Order-status push automation toggles, one per status.
+    pub push_pending: bool,
+    #[serde(default = "yes")]
+    pub push_confirmed: bool,
+    #[serde(default = "yes")]
+    pub push_processing: bool,
+    #[serde(default = "yes")]
+    pub push_shipped: bool,
+    #[serde(default = "yes")]
+    pub push_delivered: bool,
+    #[serde(default = "yes")]
+    pub push_cancelled: bool,
+    /// SMS the customer when their order ships (needs SMS configured below).
+    pub sms_on_shipped: bool,
+    // BulkSMSBD.
+    pub sms_enabled: bool,
+    pub bulksmsbd_api_key: String,
+    pub bulksmsbd_sender_id: String,
+    /// Estimated cost per SMS part in paisa, for the composer cost preview only.
+    pub sms_cost_per_part_paisa: i64,
+    // VAPID (self-generated on first use; private key never leaves the server).
+    pub vapid_public_key: String,
+    pub vapid_private_key: String,
+    /// mailto: or https: contact in the VAPID JWT `sub` claim.
+    pub vapid_subject: String,
+    // SMTP email.
+    pub email_enabled: bool,
+    pub smtp_host: String,
+    pub smtp_port: i64,
+    pub smtp_user: String,
+    pub smtp_password: String,
+    pub smtp_from: String,
+    pub smtp_from_name: String,
+    pub updated_at: i64,
+    pub updated_by: String,
+}
+
+impl Default for NotificationSettings {
+    fn default() -> Self {
+        Self {
+            id: "notifications".into(),
+            push_pending: false,
+            push_confirmed: true,
+            push_processing: true,
+            push_shipped: true,
+            push_delivered: true,
+            push_cancelled: true,
+            sms_on_shipped: false,
+            sms_enabled: false,
+            bulksmsbd_api_key: String::new(),
+            bulksmsbd_sender_id: String::new(),
+            sms_cost_per_part_paisa: 30,
+            vapid_public_key: String::new(),
+            vapid_private_key: String::new(),
+            vapid_subject: String::new(),
+            email_enabled: false,
+            smtp_host: String::new(),
+            smtp_port: 587,
+            smtp_user: String::new(),
+            smtp_password: String::new(),
+            smtp_from: String::new(),
+            smtp_from_name: String::new(),
+            updated_at: 0,
+            updated_by: String::new(),
+        }
+    }
+}
+
+impl NotificationSettings {
+    pub fn push_for_status(&self, status: &str) -> bool {
+        match status {
+            "pending" => self.push_pending,
+            "confirmed" => self.push_confirmed,
+            "Processing" => self.push_processing,
+            "Shipped" => self.push_shipped,
+            "Delivered" => self.push_delivered,
+            "Cancelled" => self.push_cancelled,
+            _ => false,
+        }
+    }
+    pub fn sms_configured(&self) -> bool {
+        self.sms_enabled && !self.bulksmsbd_api_key.trim().is_empty() && !self.bulksmsbd_sender_id.trim().is_empty()
+    }
+    pub fn email_configured(&self) -> bool {
+        self.email_enabled && !self.smtp_host.trim().is_empty() && !self.smtp_from.trim().is_empty()
+    }
+    /// Copy safe for the admin panel: API key / SMTP password masked, VAPID private
+    /// key removed outright (the public key is meant to be shared).
+    pub fn masked(&self) -> Self {
+        let mut s = self.clone();
+        s.bulksmsbd_api_key = mask_secret(&s.bulksmsbd_api_key);
+        s.smtp_password = mask_secret(&s.smtp_password);
+        s.vapid_private_key = String::new();
+        s
+    }
+}
+
+/// One email attempt (`email_logs`): the queue record and the audit trail.
+/// status: sent | failed | unsent (email not configured — stored, never sent).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct EmailLog {
+    #[serde(rename = "_id")]
+    pub id: String,
+    pub to: String,
+    pub subject: String,
+    pub body: String,
+    /// contact_reply | password_reset | email_verify | test | campaign
+    pub kind: String,
+    pub status: String,
+    pub error: String,
+    pub created_at: i64,
+    pub sent_at: i64,
+}
+
+/// One emailed auth link (`auth_tokens`): only the SHA-256 hash of the token is
+/// stored. kind: reset | verify. Single use, short expiry.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct AuthToken {
+    #[serde(rename = "_id")]
+    pub id: String,
+    pub user_id: String,
+    pub email: String,
+    pub kind: String,
+    pub token_hash: String,
+    pub expires_at: i64,
+    pub used_at: i64,
+    pub created_at: i64,
+}
+
 /// Formats ৳1,940.
 pub fn tk(n: i64) -> String {
     let s = n.abs().to_string();
@@ -1840,6 +2060,25 @@ mod tests {
         assert_eq!((item.discounted_price(), item.discount_per_unit()), (600, 200));
         let o: Order = serde_json::from_str(r#"{"_id":"o1"}"#).unwrap();
         assert!(o.source.is_empty() && o.campaign.is_empty() && o.ad.is_empty());
+    }
+
+    #[test]
+    fn notification_settings_masking_and_defaults() {
+        let mut s = NotificationSettings::default();
+        assert!(s.push_shipped && !s.push_pending && !s.sms_on_shipped);
+        assert_eq!(s.smtp_port, 587);
+        assert!(!s.sms_configured() && !s.email_configured());
+        s.bulksmsbd_api_key = "bulk-key-9876".into();
+        s.smtp_password = "smtp-pass-4321".into();
+        s.vapid_private_key = "vapid-private-secret".into();
+        s.vapid_public_key = "vapid-public".into();
+        let m = s.masked();
+        assert_eq!(m.bulksmsbd_api_key, "••••9876");
+        assert_eq!(m.smtp_password, "••••4321");
+        assert!(m.vapid_private_key.is_empty());
+        assert_eq!(m.vapid_public_key, "vapid-public");
+        let sub: PushSubscription = serde_json::from_str(r#"{"_id":"s1","endpoint":"https://x"}"#).unwrap();
+        assert!(sub.offers_allowed && sub.order_updates && sub.lang == "bn");
     }
 
     #[test]

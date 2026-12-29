@@ -61,6 +61,13 @@ pub async fn register(full_name: String, email: String, password: String, phone:
     };
     users.insert_one(&user).await.map_err(super::db_err)?;
     start_session(&user);
+    // Verification link, best-effort: signup succeeds whether email works or not.
+    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+        let user = user.clone();
+        handle.spawn(async move {
+            let _ = issue_auth_link(&user, "verify").await;
+        });
+    }
     Ok(user.public())
 }
 
@@ -120,4 +127,186 @@ pub async fn update_name(full_name: String) -> Result<PublicUser, ServerFnError>
         .await
         .map_err(super::db_err)?;
     Ok(u.public())
+}
+
+// ---------- Phase 10: password reset, email verification, Google ----------
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct AuthLinkResult {
+    pub message: String,
+    /// False when SMTP is not configured: the link was logged server-side only.
+    pub email_sent: bool,
+}
+
+/// Whether the Google sign-in button should show (env-gated).
+#[server(input = Json)]
+pub async fn google_enabled() -> Result<bool, ServerFnError> {
+    Ok(crate::server::routes::google_configured())
+}
+
+#[cfg(feature = "ssr")]
+fn public_base() -> String {
+    std::env::var("APP_URL").unwrap_or_default().trim_end_matches('/').to_string()
+}
+
+/// Creates a single-use emailed token (only its SHA-256 hash is stored) and sends
+/// the link. Unconfigured email: the link goes to the server log only, and the
+/// result says so honestly instead of pretending it was emailed.
+#[cfg(feature = "ssr")]
+async fn issue_auth_link(user: &crate::server::auth::UserDoc, kind: &str) -> AuthLinkResult {
+    use crate::model::AuthToken;
+    use crate::server::db::{col, new_id, now_ms, AUTH_TOKENS};
+    use sha2::Digest;
+    let raw: [u8; 32] = rand::random();
+    let token = crate::server::push::b64url(&raw);
+    let token_hash = hex::encode(sha2::Sha256::digest(token.as_bytes()));
+    let now = now_ms();
+    let doc = AuthToken {
+        id: new_id(),
+        user_id: user.id.clone(),
+        email: user.email.clone(),
+        kind: kind.to_string(),
+        token_hash,
+        expires_at: now + if kind == "reset" { 3600_000 } else { 24 * 3600_000 },
+        used_at: 0,
+        created_at: now,
+    };
+    if let Err(e) = col::<AuthToken>(AUTH_TOKENS).insert_one(&doc).await {
+        eprintln!("auth token insert failed ({kind}): {e}");
+        return AuthLinkResult { message: "Something went wrong. Please try again.".into(), email_sent: false };
+    }
+    let (path, subject, intro) = if kind == "reset" {
+        ("/reset-password", "Reset your Amar Bazar password", "Use this link within 1 hour to set a new password:")
+    } else {
+        ("/verify-email", "Verify your Amar Bazar email", "Use this link within 24 hours to verify your email address:")
+    };
+    let link = format!("{}{path}?token={token}", public_base());
+    let settings = crate::server::notifications::load_settings().await;
+    let outcome = crate::server::email::send_email(
+        &settings,
+        &user.email,
+        subject,
+        &format!("Hello {},\n\n{intro}\n{link}\n\nIf you did not ask for this, ignore this email.\n\nAmar Bazar", user.full_name),
+        if kind == "reset" { "password_reset" } else { "email_verify" },
+    )
+    .await;
+    if outcome.sent() {
+        AuthLinkResult { message: format!("Link sent to {}", user.email), email_sent: true }
+    } else {
+        // Server log only — never returned to the browser.
+        eprintln!("auth link for {} ({kind}, email {}): {link}", user.email, outcome.status);
+        AuthLinkResult {
+            message: "Email sending is not set up on this shop yet, so the link could not be emailed. Please contact the shop for help.".into(),
+            email_sent: false,
+        }
+    }
+}
+
+/// Finds and burns a token; returns its user id. Expired/used/unknown all read the same.
+#[cfg(feature = "ssr")]
+async fn consume_auth_token(token: &str, kind: &str) -> Result<String, ServerFnError> {
+    use crate::model::AuthToken;
+    use crate::server::db::{col, now_ms, AUTH_TOKENS};
+    use sha2::Digest;
+    let token_hash = hex::encode(sha2::Sha256::digest(token.trim().as_bytes()));
+    let doc = col::<AuthToken>(AUTH_TOKENS)
+        .find_one(bson::doc! { "token_hash": &token_hash, "kind": kind })
+        .await
+        .map_err(super::db_err)?;
+    let Some(doc) = doc.filter(|d| d.used_at == 0 && d.expires_at > now_ms()) else {
+        return Err(super::err("This link is invalid or has expired. Ask for a new one."));
+    };
+    col::<AuthToken>(AUTH_TOKENS)
+        .update_one(bson::doc! { "_id": &doc.id }, bson::doc! { "$set": { "used_at": now_ms() } })
+        .await
+        .map_err(super::db_err)?;
+    Ok(doc.user_id)
+}
+
+/// Always answers the same way, account or not (no email enumeration). Rate
+/// limited to 3 reset links per email per hour, silently.
+#[server(input = Json)]
+pub async fn forgot_password(email: String) -> Result<AuthLinkResult, ServerFnError> {
+    use crate::model::AuthToken;
+    use crate::server::auth::UserDoc;
+    use crate::server::db::{col, now_ms, AUTH_TOKENS, USERS};
+    let email = email.trim().to_lowercase();
+    let generic = AuthLinkResult {
+        message: "If an account exists for this email, a password reset link is on its way.".into(),
+        email_sent: true,
+    };
+    if !crate::rules::is_email(&email) {
+        return Ok(generic);
+    }
+    let recent = col::<AuthToken>(AUTH_TOKENS)
+        .count_documents(bson::doc! { "email": &email, "kind": "reset", "created_at": { "$gt": now_ms() - 3600_000 } })
+        .await
+        .map_err(super::db_err)?;
+    if recent >= 3 {
+        return Ok(generic);
+    }
+    let user = col::<UserDoc>(USERS).find_one(bson::doc! { "email": &email }).await.map_err(super::db_err)?;
+    match user.filter(|u| u.is_active && !u.password_hash.is_empty()) {
+        Some(user) => {
+            let result = issue_auth_link(&user, "reset").await;
+            // Keep the generic wording; only the honest email_sent flag differs.
+            Ok(AuthLinkResult { message: generic.message, email_sent: result.email_sent })
+        }
+        None => Ok(generic),
+    }
+}
+
+#[server(input = Json)]
+pub async fn reset_password(token: String, new_password: String) -> Result<(), ServerFnError> {
+    use crate::server::auth::*;
+    use crate::server::db::{col, now_ms, AUTH_TOKENS, USERS};
+    if new_password.chars().count() < crate::rules::MIN_PASSWORD {
+        return Err(super::err("Password must be at least 8 characters"));
+    }
+    let user_id = consume_auth_token(&token, "reset").await?;
+    let user = col::<UserDoc>(USERS).find_one(bson::doc! { "_id": &user_id }).await.map_err(super::db_err)?;
+    let Some(mut user) = user.filter(|u| u.is_active) else {
+        return Err(super::err("This link is invalid or has expired. Ask for a new one."));
+    };
+    user.password_hash = hash_password(&new_password);
+    user.token_version += 1; // every old session dies with the old password
+    col::<UserDoc>(USERS)
+        .update_one(
+            bson::doc! { "_id": &user.id },
+            bson::doc! { "$set": { "password_hash": &user.password_hash, "token_version": user.token_version } },
+        )
+        .await
+        .map_err(super::db_err)?;
+    // Burn any other outstanding reset links for this account.
+    let _ = col::<crate::model::AuthToken>(AUTH_TOKENS)
+        .update_many(
+            bson::doc! { "user_id": &user.id, "kind": "reset", "used_at": 0 },
+            bson::doc! { "$set": { "used_at": now_ms() } },
+        )
+        .await;
+    Ok(())
+}
+
+#[server(input = Json)]
+pub async fn verify_email(token: String) -> Result<(), ServerFnError> {
+    use crate::server::db::{col, USERS};
+    let user_id = consume_auth_token(&token, "verify").await?;
+    col::<crate::server::auth::UserDoc>(USERS)
+        .update_one(bson::doc! { "_id": &user_id }, bson::doc! { "$set": { "email_verified": true } })
+        .await
+        .map_err(super::db_err)?;
+    Ok(())
+}
+
+/// Signed-in customer asks for a fresh verification link.
+#[server(input = Json)]
+pub async fn resend_verification() -> Result<AuthLinkResult, ServerFnError> {
+    let user = crate::server::auth::require_user().await?;
+    if user.email_verified {
+        return Ok(AuthLinkResult { message: "Your email is already verified.".into(), email_sent: true });
+    }
+    Ok(issue_auth_link(&user, "verify").await)
 }

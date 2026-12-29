@@ -9,11 +9,13 @@ pub mod data;
 pub mod landing;
 pub mod model;
 pub mod pages;
+pub mod push_prompt;
 pub mod rules;
 pub mod support;
 #[cfg(feature = "ssr")]
 pub mod server;
 pub mod ui;
+pub mod wishlist;
 
 #[cfg(feature = "hydrate")]
 #[wasm_bindgen::prelude::wasm_bindgen]

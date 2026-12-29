@@ -39,6 +39,12 @@ pub struct UserDoc {
     pub notify_task: bool,
     #[serde(default = "yes")]
     pub notify_message: bool,
+    /// Confirmed via verification link or Google sign-in.
+    #[serde(default)]
+    pub email_verified: bool,
+    /// Google account id (`sub`) when signed in with Google; empty otherwise.
+    #[serde(default)]
+    pub google_id: String,
 }
 
 impl Default for UserDoc {
@@ -58,6 +64,8 @@ impl Default for UserDoc {
             notify_new_order: true,
             notify_task: true,
             notify_message: true,
+            email_verified: false,
+            google_id: String::new(),
         }
     }
 }
@@ -76,6 +84,7 @@ impl UserDoc {
             notify_new_order: self.notify_new_order,
             notify_task: self.notify_task,
             notify_message: self.notify_message,
+            email_verified: self.email_verified,
         }
     }
     pub fn is_staff(&self) -> bool {

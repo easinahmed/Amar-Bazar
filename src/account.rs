@@ -1,7 +1,7 @@
 //! Shopper accounts: sign in / sign up, my orders (with cancel), and order tracking.
 
 use crate::admin::{err_text, status_label, StatusBadge};
-use crate::api::auth::{login, logout, me, register};
+use crate::api::auth::{forgot_password, google_enabled, login, logout, me, register, resend_verification, reset_password, verify_email};
 use crate::api::orders::{cancel_my_order, my_orders, track_order};
 use crate::api::payments::{get_public_shop_settings, start_payment};
 use crate::model::{tk, Order};
@@ -56,6 +56,12 @@ pub fn LoginPage() -> impl IntoView {
                 <button type="submit" disabled=move || act.pending().get() class=format!("{BTN} w-full py-3 disabled:opacity-60")>
                     {move || if signup.get() { "অ্যাকাউন্ট খুলুন" } else { "সাইন ইন" }}
                 </button>
+                <Show when=move || !signup.get()>
+                    <p class="text-center text-sm">
+                        <a href="/forgot-password" class="text-brand underline">"পাসওয়ার্ড ভুলে গেছেন?"</a>
+                    </p>
+                </Show>
+                <GoogleButton/>
             </form>
         </div>
     }
@@ -162,6 +168,11 @@ pub fn AccountPage() -> impl IntoView {
                         <div class="flex flex-wrap items-center gap-3">
                             <h1 class="text-2xl font-bold">{u.full_name.clone()}</h1>
                             <span class="text-sm text-gray-500">{u.email.clone()}</span>
+                            {if u.email_verified {
+                                view! { <span class="bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-800">"ইমেইল ভেরিফাইড"</span> }.into_any()
+                            } else {
+                                view! { <VerifyEmailButton/> }.into_any()
+                            }}
                             <button class=format!("{BTN_OUT} ml-auto") on:click=move |_| { out.dispatch(()); }>"সাইন আউট"</button>
                         </div>
                         <Show when=move || !error.read().is_empty()><p class="text-sm text-red-600">{move || error.get()}</p></Show>
@@ -205,6 +216,162 @@ pub fn TrackOrderPage() -> impl IntoView {
                 Ok(o) => view! { <OrderCard o phone=phone.get_untracked()/> }.into_any(),
                 Err(e) => view! { <p class="text-red-600">{err_text(&e)}</p> }.into_any(),
             })}
+        </div>
+    }
+}
+
+/// Google sign-in button, shown only when the server has GOOGLE_CLIENT_ID/SECRET.
+#[component]
+fn GoogleButton() -> impl IntoView {
+    let enabled = Resource::new(|| (), |_| google_enabled());
+    view! {
+        {move || enabled.get().and_then(Result::ok).filter(|on| *on).map(|_| view! {
+            <a href="/api/auth/google" class="block w-full border border-gray-300 bg-white px-4 py-2.5 text-center text-sm font-semibold text-ink hover:border-brand">
+                "Google দিয়ে সাইন ইন করুন"
+            </a>
+        })}
+    }
+}
+
+#[component]
+fn VerifyEmailButton() -> impl IntoView {
+    let notice = RwSignal::new(String::new());
+    let act = Action::new(|_: &()| resend_verification());
+    Effect::new(move |_| match act.value().get() {
+        Some(Ok(r)) => notice.set(r.message),
+        Some(Err(e)) => notice.set(err_text(&e)),
+        None => {}
+    });
+    view! {
+        <span class="flex items-center gap-2">
+            <span class="bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">"ইমেইল ভেরিফাই হয়নি"</span>
+            <button class="text-xs font-semibold text-brand underline disabled:opacity-50" disabled=move || act.pending().get()
+                on:click=move |_| { act.dispatch(()); }>
+                "ভেরিফিকেশন লিংক পাঠান"
+            </button>
+            <Show when=move || !notice.read().is_empty()>
+                <span class="text-xs text-gray-600">{move || notice.get()}</span>
+            </Show>
+        </span>
+    }
+}
+
+#[component]
+pub fn ForgotPasswordPage() -> impl IntoView {
+    let email = RwSignal::new(String::new());
+    let notice = RwSignal::new(String::new());
+    let act = Action::new(|e: &String| forgot_password(e.clone()));
+    Effect::new(move |_| match act.value().get() {
+        Some(Ok(r)) => notice.set(if r.email_sent {
+            r.message
+        } else {
+            "এই শপে এখনো ইমেইল পাঠানোর ব্যবস্থা চালু হয়নি, তাই রিসেট লিংক ইমেইল করা যায়নি। সাহায্যের জন্য শপে যোগাযোগ করুন।".into()
+        }),
+        Some(Err(e)) => notice.set(err_text(&e)),
+        None => {}
+    });
+    let submit = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        notice.set(String::new());
+        act.dispatch(email.get());
+    };
+    view! {
+        <Title text="Forgot password — Amar Bazar"/>
+        <div class="mx-auto max-w-md px-4 py-12">
+            <form on:submit=submit class="space-y-4 bg-white p-6 shadow-sm">
+                <h1 class="text-xl font-bold">"পাসওয়ার্ড ভুলে গেছেন?"</h1>
+                <p class="text-sm text-gray-600">"আপনার অ্যাকাউন্টের ইমেইল দিন — পাসওয়ার্ড বদলানোর লিংক পাঠানো হবে।"</p>
+                <label class="block text-sm"><span class="mb-1 block">"ইমেইল *"</span>
+                    <input class=INPUT type="email" required bind:value=email autocomplete="email"/>
+                </label>
+                <Show when=move || !notice.read().is_empty()>
+                    <p class="bg-gray-50 px-3 py-2 text-sm text-gray-700">{move || notice.get()}</p>
+                </Show>
+                <button type="submit" disabled=move || act.pending().get() class=format!("{BTN} w-full py-3 disabled:opacity-60")>
+                    "রিসেট লিংক পাঠান"
+                </button>
+                <p class="text-center text-sm"><a href="/login" class="text-brand underline">"সাইন ইন পেজে ফিরুন"</a></p>
+            </form>
+        </div>
+    }
+}
+
+fn token_from_query() -> String {
+    leptos_router::hooks::use_query_map().get_untracked().get("token").unwrap_or_default()
+}
+
+#[component]
+pub fn ResetPasswordPage() -> impl IntoView {
+    let token = StoredValue::new(token_from_query());
+    let password = RwSignal::new(String::new());
+    let confirm = RwSignal::new(String::new());
+    let notice = RwSignal::new(String::new());
+    let done = RwSignal::new(false);
+    let act = Action::new(|(t, p): &(String, String)| reset_password(t.clone(), p.clone()));
+    Effect::new(move |_| match act.value().get() {
+        Some(Ok(())) => done.set(true),
+        Some(Err(e)) => notice.set(err_text(&e)),
+        None => {}
+    });
+    let submit = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        if password.get() != confirm.get() {
+            notice.set("দুটি পাসওয়ার্ড মেলেনি।".into());
+            return;
+        }
+        notice.set(String::new());
+        act.dispatch((token.get_value(), password.get()));
+    };
+    view! {
+        <Title text="Reset password — Amar Bazar"/>
+        <div class="mx-auto max-w-md px-4 py-12">
+            <Show when=move || done.get() fallback=move || view! {
+                <form on:submit=submit class="space-y-4 bg-white p-6 shadow-sm">
+                    <h1 class="text-xl font-bold">"নতুন পাসওয়ার্ড দিন"</h1>
+                    <label class="block text-sm"><span class="mb-1 block">"নতুন পাসওয়ার্ড * (৮+ অক্ষর)"</span>
+                        <input class=INPUT type="password" required bind:value=password autocomplete="new-password"/>
+                    </label>
+                    <label class="block text-sm"><span class="mb-1 block">"আবার লিখুন *"</span>
+                        <input class=INPUT type="password" required bind:value=confirm autocomplete="new-password"/>
+                    </label>
+                    <Show when=move || !notice.read().is_empty()>
+                        <p class="text-sm text-red-600" role="alert">{move || notice.get()}</p>
+                    </Show>
+                    <button type="submit" disabled=move || act.pending().get() class=format!("{BTN} w-full py-3 disabled:opacity-60")>
+                        "পাসওয়ার্ড বদলান"
+                    </button>
+                </form>
+            }>
+                <div class="space-y-3 bg-white p-6 text-center shadow-sm">
+                    <p class="font-semibold">"পাসওয়ার্ড বদলানো হয়েছে।"</p>
+                    <a href="/login" class=format!("{BTN} w-full py-3")>"সাইন ইন করুন"</a>
+                </div>
+            </Show>
+        </div>
+    }
+}
+
+#[component]
+pub fn VerifyEmailPage() -> impl IntoView {
+    let token = token_from_query();
+    let result = Resource::new(move || token.clone(), verify_email);
+    view! {
+        <Title text="Verify email — Amar Bazar"/>
+        <div class="mx-auto max-w-md px-4 py-12">
+            <div class="space-y-3 bg-white p-6 text-center shadow-sm">
+                <Suspense fallback=|| "…">
+                    {move || result.get().map(|r| match r {
+                        Ok(()) => view! {
+                            <p class="font-semibold">"ইমেইল ভেরিফাই সম্পন্ন হয়েছে। ধন্যবাদ!"</p>
+                            <a href="/account" class=format!("{BTN} w-full py-3")>"আমার অ্যাকাউন্ট"</a>
+                        }.into_any(),
+                        Err(e) => view! {
+                            <p class="text-red-600">{err_text(&e)}</p>
+                            <a href="/account" class=format!("{BTN} w-full py-3")>"আমার অ্যাকাউন্ট থেকে আবার লিংক নিন"</a>
+                        }.into_any(),
+                    })}
+                </Suspense>
+            </div>
         </div>
     }
 }

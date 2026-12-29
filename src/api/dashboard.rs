@@ -106,6 +106,9 @@ pub struct Summary {
     pub low_stock: u64,
     pub products: u64,
     pub customers: u64,
+    /// Needs-attention panel (Phase 11): open tasks and chats waiting on staff.
+    pub open_tasks: u64,
+    pub unread_chats: u64,
 }
 
 pub const LOW_STOCK_AT: i64 = 5;
@@ -138,5 +141,13 @@ pub async fn get_summary() -> Result<Summary, ServerFnError> {
     let low_stock = products.count_documents(bson::doc! { "is_active": true, "stock": { "$lte": LOW_STOCK_AT } }).await.map_err(super::db_err)?;
     let product_count = products.count_documents(bson::doc! {}).await.map_err(super::db_err)?;
     let customers = col::<UserDoc>(USERS).count_documents(bson::doc! { "role": "customer" }).await.map_err(super::db_err)?;
-    Ok(Summary { pending_orders, pending_reviews, low_stock, products: product_count, customers })
+    let open_tasks = col::<crate::model::Task>(TASKS)
+        .count_documents(bson::doc! { "status": { "$ne": "done" } })
+        .await
+        .map_err(super::db_err)?;
+    let unread_chats = col::<crate::model::Conversation>(CONVERSATIONS)
+        .count_documents(bson::doc! { "unread_staff": { "$gt": 0 } })
+        .await
+        .map_err(super::db_err)?;
+    Ok(Summary { pending_orders, pending_reviews, low_stock, products: product_count, customers, open_tasks, unread_chats })
 }

@@ -64,6 +64,12 @@ pub async fn change_status(order: &mut Order, next: &str, by: Actor, reason: &st
         // Finance auto-booking (sale income + COGS); best-effort, never blocks delivery.
         super::finance::on_order_delivered(order, &by).await;
     }
+    // Customer push / shipped SMS (Phase 10): spawned so a slow push service or
+    // SMS gateway can never delay or fail the status change itself.
+    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+        let (order, status) = (order.clone(), next.to_string());
+        handle.spawn(super::notifications::on_order_status(order, status));
+    }
     Ok(true)
 }
 

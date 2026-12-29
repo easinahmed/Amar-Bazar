@@ -22,6 +22,9 @@ async fn main() {
     let routes = generate_route_list(App);
 
     let app = Router::new()
+        .route("/sw.js", get(server::routes::service_worker))
+        .route("/api/auth/google", get(server::routes::google_start))
+        .route("/api/auth/google/callback", get(server::routes::google_callback))
         .route("/api/upload", post(server::routes::upload).layer(DefaultBodyLimit::max(11 * 1024 * 1024)))
         .route("/api/orders/export.csv", get(server::routes::export_csv))
         .route("/api/finance/entries.csv", get(server::routes::export_finance_csv))

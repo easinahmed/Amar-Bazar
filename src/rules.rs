@@ -598,9 +598,76 @@ pub fn is_risky(delivered: i64, cancelled: i64) -> bool {
     cancelled > 0 && risk_pct(delivered, cancelled) >= 50
 }
 
+
+// ---------- notifications (Phase 10) ----------
+
+/// SMS billing parts: (parts, is_unicode). GSM-7 text fits 160 chars in one part
+/// (153 per part when concatenated); anything else (Bangla included) is Unicode:
+/// 70 in one part, 67 per concatenated part. Characters counted as Unicode scalars.
+pub fn sms_parts(message: &str) -> (i64, bool) {
+    let gsm = message.chars().all(|c| {
+        c.is_ascii_graphic() || c == ' ' || c == '\n' || c == '\r'
+            || "£¥èéùìòÇØøÅåΔΦΓΛΩΠΨΣΘΞÆæßÉ¤¡ÄÖÑÜ§¿äöñüà".contains(c)
+    });
+    let len = message.chars().count() as i64;
+    if len == 0 {
+        return (0, !gsm);
+    }
+    let parts = if gsm {
+        if len <= 160 { 1 } else { (len + 152) / 153 }
+    } else if len <= 70 {
+        1
+    } else {
+        (len + 66) / 67
+    };
+    (parts, !gsm)
+}
+
+/// (title, body) for the order-status push, in the subscriber's language.
+pub fn order_status_message(status: &str, order_id: &str, bn: bool) -> (String, String) {
+    let (en_t, bn_t, en_b, bn_b) = match status {
+        "pending" => ("Order received", "অর্ডার পেয়েছি", "We received your order", "আপনার অর্ডারটি পেয়েছি"),
+        "confirmed" => ("Order confirmed", "অর্ডার নিশ্চিত", "Your order is confirmed", "আপনার অর্ডার নিশ্চিত করা হয়েছে"),
+        "Processing" => ("Order processing", "অর্ডার প্রসেসিং", "We are packing your order", "আপনার অর্ডার প্যাক করা হচ্ছে"),
+        "Shipped" => ("Order shipped", "অর্ডার পাঠানো হয়েছে", "Your order is on its way", "আপনার অর্ডার রওনা দিয়েছে"),
+        "Delivered" => ("Order delivered", "ডেলিভারি সম্পন্ন", "Your order was delivered. Thank you!", "আপনার অর্ডার ডেলিভারি সম্পন্ন। ধন্যবাদ!"),
+        "Cancelled" => ("Order cancelled", "অর্ডার বাতিল", "Your order was cancelled", "আপনার অর্ডার বাতিল করা হয়েছে"),
+        _ => ("Order update", "অর্ডার আপডেট", "Your order status changed", "আপনার অর্ডারের অবস্থা বদলেছে"),
+    };
+    if bn {
+        (bn_t.to_string(), format!("{bn_b} ({order_id})"))
+    } else {
+        (en_t.to_string(), format!("{en_b} ({order_id})"))
+    }
+}
+
+/// SMS text for a shipped order, with the courier tracking code when there is one.
+pub fn shipped_sms(order_id: &str, tracking: &str, bn: bool) -> String {
+    match (bn, tracking.trim().is_empty()) {
+        (true, true) => format!("Amar Bazar: আপনার অর্ডার {order_id} পাঠানো হয়েছে। শীঘ্রই পৌঁছাবে ইনশাআল্লাহ।"),
+        (true, false) => format!("Amar Bazar: আপনার অর্ডার {order_id} পাঠানো হয়েছে। ট্র্যাকিং: {tracking}"),
+        (false, true) => format!("Amar Bazar: Your order {order_id} has been shipped and will arrive soon."),
+        (false, false) => format!("Amar Bazar: Your order {order_id} has been shipped. Tracking: {tracking}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sms_part_counting() {
+        assert_eq!(sms_parts(""), (0, false));
+        assert_eq!(sms_parts(&"a".repeat(160)), (1, false));
+        assert_eq!(sms_parts(&"a".repeat(161)), (2, false));
+        assert_eq!(sms_parts(&"a".repeat(306)), (2, false));
+        assert_eq!(sms_parts(&"a".repeat(307)), (3, false));
+        assert_eq!(sms_parts(&"ক".repeat(70)), (1, true));
+        assert_eq!(sms_parts(&"ক".repeat(71)), (2, true));
+        assert_eq!(sms_parts("Offer 50% off!"), (1, false));
+        assert!(order_status_message("Shipped", "ORD-1", true).1.contains("ORD-1"));
+        assert!(shipped_sms("ORD-1", "TRK9", false).contains("TRK9"));
+    }
 
     #[test]
     fn phones() {

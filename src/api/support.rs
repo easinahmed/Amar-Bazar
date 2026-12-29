@@ -251,8 +251,15 @@ pub async fn admin_reply(id: String, text: String) -> Result<AdminThread, Server
         return Err(super::err("Write a reply first"));
     }
     let mut c = core::find(&id).await.ok_or_else(|| super::err("Conversation not found"))?;
-    // Contact replies cannot be emailed yet: stored, flagged unsent in the thread.
-    let unsent = c.kind == "contact";
+    // Contact replies go by email when SMTP is configured (Phase 10); otherwise
+    // the reply is stored and flagged unsent in the thread, as before.
+    let mut unsent = false;
+    if c.kind == "contact" {
+        let settings = crate::server::notifications::load_settings().await;
+        let subject = if c.subject.is_empty() { "Reply from Amar Bazar".to_string() } else { format!("Re: {}", c.subject) };
+        let outcome = crate::server::email::send_email(&settings, &c.email, &subject, &text, "contact_reply").await;
+        unsent = !outcome.sent();
+    }
     if c.kind == "chat" {
         if c.status == "ended" {
             return Err(super::err("This chat has ended. Reopen it to reply."));

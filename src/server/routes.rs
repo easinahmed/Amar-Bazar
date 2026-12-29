@@ -24,11 +24,11 @@ fn fail(code: StatusCode, msg: &str) -> Response {
     (code, Json(serde_json::json!({ "message": msg }))).into_response()
 }
 
-/// POST /api/upload?folder=products|categories|brands|reviews|combos|cms|heroes|landing, multipart field "file".
+/// POST /api/upload?folder=products|categories|brands|reviews|combos|cms|heroes|landing|notifications, multipart field "file".
 /// Staff may upload anywhere; a signed-in customer only review photos.
 pub async fn upload(headers: HeaderMap, Query(to): Query<UploadTo>, mut form: Multipart) -> Response {
     let Some(user) = user_from_headers(&headers).await else { return fail(StatusCode::UNAUTHORIZED, "Please sign in") };
-    if !matches!(to.folder.as_str(), "products" | "categories" | "brands" | "reviews" | "combos" | "cms" | "heroes" | "landing") {
+    if !matches!(to.folder.as_str(), "products" | "categories" | "brands" | "reviews" | "combos" | "cms" | "heroes" | "landing" | "notifications") {
         return fail(StatusCode::BAD_REQUEST, "Unknown upload folder");
     }
     if to.folder != "reviews" && !user.is_staff() {
@@ -163,4 +163,180 @@ pub async fn ssl_fail(Form(params): Form<HashMap<String, String>>) -> Response {
 
 pub async fn ssl_cancel(Form(params): Form<HashMap<String, String>>) -> Response {
     axum::response::Redirect::to(&super::payments::ssl_callback("cancel", &params).await).into_response()
+}
+
+// ---------- Phase 10: service worker + Google sign-in ----------
+
+/// GET /sw.js — the push service worker, served from the root so its scope is the
+/// whole shop. Source of truth is `public/sw.js` (also copied by cargo-leptos).
+pub async fn service_worker() -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "text/javascript; charset=utf-8".to_string()),
+            (header::CACHE_CONTROL, "no-cache".to_string()),
+            (header::HeaderName::from_static("service-worker-allowed"), "/".to_string()),
+        ],
+        include_str!("../../public/sw.js"),
+    )
+        .into_response()
+}
+
+/// Google sign-in is env-gated: no client id/secret, no button, routes bounce home.
+pub fn google_configured() -> bool {
+    std::env::var("GOOGLE_CLIENT_ID").map(|v| !v.trim().is_empty()).unwrap_or(false)
+        && std::env::var("GOOGLE_CLIENT_SECRET").map(|v| !v.trim().is_empty()).unwrap_or(false)
+}
+
+fn app_base(headers: &HeaderMap) -> String {
+    if let Ok(url) = std::env::var("APP_URL") {
+        let url = url.trim().trim_end_matches('/');
+        if !url.is_empty() {
+            return url.to_string();
+        }
+    }
+    let host = headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("127.0.0.1:3000");
+    let scheme = if host.starts_with("127.0.0.1") || host.starts_with("localhost") { "http" } else { "https" };
+    format!("{scheme}://{host}")
+}
+
+fn url_encode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// GET /api/auth/google — authorization-code flow start (state in a short cookie).
+pub async fn google_start(headers: HeaderMap) -> Response {
+    if !google_configured() {
+        return axum::response::Redirect::to("/login").into_response();
+    }
+    let client_id = std::env::var("GOOGLE_CLIENT_ID").unwrap_or_default();
+    let state = super::push::b64url(&rand::random::<[u8; 16]>());
+    let redirect_uri = format!("{}/api/auth/google/callback", app_base(&headers));
+    let url = format!(
+        "https://accounts.google.com/o/oauth2/v2/auth?client_id={}&redirect_uri={}&response_type=code&scope={}&state={}&prompt=select_account",
+        url_encode(client_id.trim()),
+        url_encode(&redirect_uri),
+        url_encode("openid email profile"),
+        url_encode(&state),
+    );
+    let mut resp = axum::response::Redirect::to(&url).into_response();
+    if let Ok(v) = axum::http::HeaderValue::from_str(&format!("google_state={state}; HttpOnly; Path=/api/auth; Max-Age=600; SameSite=Lax")) {
+        resp.headers_mut().insert(header::SET_COOKIE, v);
+    }
+    resp
+}
+
+/// GET /api/auth/google/callback — exchange the code, read the profile, sign in
+/// (creating the customer account on first Google sign-in), land on /account.
+pub async fn google_callback(headers: HeaderMap, Query(params): Query<HashMap<String, String>>) -> Response {
+    let fail = || axum::response::Redirect::to("/login?google=failed").into_response();
+    if !google_configured() {
+        return fail();
+    }
+    let cookie_state = headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .find_map(|c| c.trim().strip_prefix("google_state=").map(str::to_string));
+    let (Some(code), Some(state)) = (params.get("code"), params.get("state")) else { return fail() };
+    if cookie_state.as_deref() != Some(state.as_str()) {
+        return fail();
+    }
+    let client = match reqwest::Client::builder().timeout(std::time::Duration::from_secs(15)).build() {
+        Ok(c) => c,
+        Err(_) => return fail(),
+    };
+    let redirect_uri = format!("{}/api/auth/google/callback", app_base(&headers));
+    let token: serde_json::Value = match client
+        .post("https://oauth2.googleapis.com/token")
+        .form(&[
+            ("code", code.as_str()),
+            ("client_id", std::env::var("GOOGLE_CLIENT_ID").unwrap_or_default().trim()),
+            ("client_secret", std::env::var("GOOGLE_CLIENT_SECRET").unwrap_or_default().trim()),
+            ("redirect_uri", redirect_uri.as_str()),
+            ("grant_type", "authorization_code"),
+        ])
+        .send()
+        .await
+    {
+        Ok(r) => match r.json().await {
+            Ok(v) => v,
+            Err(_) => return fail(),
+        },
+        Err(_) => return fail(),
+    };
+    let Some(access) = token["access_token"].as_str() else { return fail() };
+    let profile: serde_json::Value = match client
+        .get("https://openidconnect.googleapis.com/v1/userinfo")
+        .bearer_auth(access)
+        .send()
+        .await
+    {
+        Ok(r) => match r.json().await {
+            Ok(v) => v,
+            Err(_) => return fail(),
+        },
+        Err(_) => return fail(),
+    };
+    let email = profile["email"].as_str().unwrap_or_default().trim().to_lowercase();
+    let google_id = profile["sub"].as_str().unwrap_or_default().to_string();
+    if email.is_empty() || profile["email_verified"].as_bool() != Some(true) {
+        return fail();
+    }
+    use super::auth::UserDoc;
+    use super::db::{col, new_id, now_ms, USERS};
+    let users = col::<UserDoc>(USERS);
+    let existing = users.find_one(bson::doc! { "email": &email }).await.ok().flatten();
+    let user = match existing {
+        Some(mut u) => {
+            if !u.is_active {
+                return fail();
+            }
+            if u.google_id.is_empty() || !u.email_verified {
+                u.google_id = google_id;
+                u.email_verified = true;
+                let _ = users
+                    .update_one(
+                        bson::doc! { "_id": &u.id },
+                        bson::doc! { "$set": { "google_id": &u.google_id, "email_verified": true } },
+                    )
+                    .await;
+            }
+            u
+        }
+        None => {
+            let u = UserDoc {
+                id: new_id(),
+                full_name: crate::rules::clean(profile["name"].as_str().unwrap_or_default(), 100),
+                email,
+                role: "customer".into(),
+                is_active: true,
+                email_verified: true,
+                google_id,
+                created_at: now_ms(),
+                ..Default::default()
+            };
+            if users.insert_one(&u).await.is_err() {
+                return fail();
+            }
+            u
+        }
+    };
+    let secure = if std::env::var("COOKIE_SECURE").as_deref() == Ok("1") { "; Secure" } else { "" };
+    let dest = if user.is_staff() { "/admin" } else { "/account" };
+    let mut resp = axum::response::Redirect::to(dest).into_response();
+    let cookie = format!(
+        "token={}; HttpOnly; Path=/; Max-Age={}; SameSite=Lax{secure}",
+        super::auth::issue_token(&user),
+        7 * 86400
+    );
+    if let Ok(v) = axum::http::HeaderValue::from_str(&cookie) {
+        resp.headers_mut().insert(header::SET_COOKIE, v);
+    }
+    resp
 }

@@ -50,6 +50,11 @@ pub const HOMEPAGE_SECTIONS: &str = "homepage_sections";
 pub const LANDING_PAGES: &str = "landing_pages";
 pub const LANDING_VIEWS: &str = "landing_views";
 pub const PAYMENTS: &str = "payments";
+pub const PUSH_SUBSCRIPTIONS: &str = "push_subscriptions";
+pub const NOTIFICATION_CAMPAIGNS: &str = "notification_campaigns";
+pub const NOTIFICATION_SETTINGS: &str = "notification_settings";
+pub const EMAIL_LOGS: &str = "email_logs";
+pub const AUTH_TOKENS: &str = "auth_tokens";
 
 async fn index(db: &Database, col: &str, keys: Document, unique: bool) -> mongodb::error::Result<()> {
     let opts = IndexOptions::builder().unique(unique).build();
@@ -96,6 +101,13 @@ async fn ensure_indexes(db: &Database) -> mongodb::error::Result<()> {
     index(db, PAYMENTS, doc! { "gateway_ref": 1 }, false).await?;
     index(db, PAYMENTS, doc! { "status": 1, "expires_at": 1 }, false).await?;
     index(db, ORDERS, doc! { "payment.state": 1, "payment.expires_at": 1 }, false).await?;
+    index(db, PUSH_SUBSCRIPTIONS, doc! { "endpoint": 1 }, true).await?;
+    index(db, PUSH_SUBSCRIPTIONS, doc! { "customer_id": 1 }, false).await?;
+    index(db, PUSH_SUBSCRIPTIONS, doc! { "phone": 1 }, false).await?;
+    index(db, NOTIFICATION_CAMPAIGNS, doc! { "created_at": -1 }, false).await?;
+    index(db, EMAIL_LOGS, doc! { "created_at": -1 }, false).await?;
+    index(db, AUTH_TOKENS, doc! { "token_hash": 1 }, true).await?;
+    index(db, AUTH_TOKENS, doc! { "email": 1, "kind": 1, "created_at": -1 }, false).await?;
     Ok(())
 }
 

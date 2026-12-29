@@ -12,6 +12,7 @@ mod finance;
 mod homepage;
 mod inventory;
 mod landing;
+mod notifications;
 mod orders;
 mod print;
 mod products;
@@ -31,6 +32,7 @@ pub use finance::FinancePage;
 pub use homepage::HomepageSections;
 pub use inventory::Inventory;
 pub use landing::{LandingEditor, LandingPages};
+pub use notifications::NotificationsPage;
 pub use orders::{OrderDetailPage, Orders};
 pub use print::PrintOrdersPage;
 pub use products::{ProductEdit, Products};
@@ -302,12 +304,20 @@ pub const NAV_GROUPS: &[NavGroup] = &[
     NavGroup {
         en: "Marketing",
         bn: "মার্কেটিং",
-        items: &[item(
+        items: &[
+            admin_item(
+                "/admin/notifications",
+                "Notifications",
+                "নোটিফিকেশন",
+                "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0",
+            ),
+            item(
             "/admin/landing-pages",
             "Landing Pages",
             "ল্যান্ডিং পেজ",
             "M4 4h16v4H4zM4 12h10v8H4zM18 12h2v8h-2z",
-        )],
+            ),
+        ],
     },
     NavGroup {
         en: "Team",
@@ -479,7 +489,14 @@ fn Shell(user: PublicUser) -> impl IntoView {
                     }).collect_view()}
                 </nav>
                 <div class="mt-auto flex flex-col gap-1 pt-6">
-                    <a href="/" target="_blank" class="px-3 py-2 text-xs text-white/60 hover:text-white">
+                    <a href="/" target="_blank" class="px-3 py-2 text-xs text-white/60 hover:text-white"
+                        on:click=move |_| {
+                            #[cfg(feature = "hydrate")]
+                            if let Some(s) = window().local_storage().ok().flatten() {
+                                let until = js_sys::Date::now() + 30.0 * 60.0 * 1000.0;
+                                let _ = s.set_item("view_storefront_until", &until.to_string());
+                            }
+                        }>
                         <span class=move || if collapsed.get() { "hidden" } else { "" }>{t("View store ↗", "স্টোর দেখুন ↗")}</span>
                         <span class=move || if collapsed.get() { "" } else { "hidden" }>"↗"</span>
                     </a>

@@ -115,6 +115,9 @@ pub fn App() -> impl IntoView {
     // Storefront labels are Bangla; the admin panel provides its own switchable one.
     provide_context(crate::admin::Lang(RwSignal::new(true)));
     provide_context(Cart { items: RwSignal::new(vec![]), open: RwSignal::new(false), catalog });
+    let wishlist = crate::wishlist::Wishlist::new();
+    provide_context(wishlist);
+    Effect::new(move |_| wishlist.load());
 
     view! {
         <Stylesheet id="leptos" href="/pkg/amar-bazar.css"/>
@@ -138,6 +141,7 @@ pub fn App() -> impl IntoView {
                     <Route path=StaticSegment("reviews") view=crate::admin::Reviews/>
                     <Route path=StaticSegment("finance") view=crate::admin::FinancePage/>
                     <Route path=StaticSegment("conversations") view=crate::admin::Conversations/>
+                    <Route path=StaticSegment("notifications") view=crate::admin::NotificationsPage/>
                     <Route path=StaticSegment("landing-pages") view=crate::admin::LandingPages/>
                     <Route path=(StaticSegment("landing-pages"), ParamSegment("id")) view=crate::admin::LandingEditor/>
                     <Route path=StaticSegment("cms") view=crate::admin::Cms/>
@@ -157,6 +161,10 @@ pub fn App() -> impl IntoView {
                     <Route path=StaticSegment("checkout") view=CheckoutPage/>
                     <Route path=(StaticSegment("payment"), StaticSegment("result")) view=PaymentResultPage/>
                     <Route path=StaticSegment("login") view=crate::account::LoginPage/>
+                    <Route path=StaticSegment("forgot-password") view=crate::account::ForgotPasswordPage/>
+                    <Route path=StaticSegment("reset-password") view=crate::account::ResetPasswordPage/>
+                    <Route path=StaticSegment("verify-email") view=crate::account::VerifyEmailPage/>
+                    <Route path=StaticSegment("wishlist") view=crate::wishlist::WishlistPage/>
                     <Route path=StaticSegment("account") view=crate::account::AccountPage/>
                     <Route path=StaticSegment("track-order") view=crate::account::TrackOrderPage/>
                     <Route path=StaticSegment("contact") view=crate::support::ContactPage/>
@@ -178,6 +186,29 @@ pub fn App() -> impl IntoView {
 /// Storefront frame around every shop page.
 #[component]
 fn ShopLayout() -> impl IntoView {
+    // Staff opening the storefront land in /admin, unless they came through the
+    // panel's "View store" link (30-minute pass in localStorage).
+    let me = Resource::new(|| (), |_| crate::api::auth::me());
+    Effect::new(move |_| {
+        #[cfg(feature = "hydrate")]
+        if let Some(Ok(Some(user))) = me.get() {
+            if user.is_staff() {
+                let pass = window()
+                    .local_storage()
+                    .ok()
+                    .flatten()
+                    .and_then(|s| s.get_item("view_storefront_until").ok().flatten())
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .map(|until| until > js_sys::Date::now())
+                    .unwrap_or(false);
+                if !pass {
+                    let _ = window().location().set_href("/admin");
+                }
+            }
+        }
+    });
+    #[cfg(not(feature = "hydrate"))]
+    let _ = &me;
     view! {
         <Suspense fallback=|| view! { <div class="grid min-h-screen place-items-center text-brand">"…"</div> }>
             <Header/>
@@ -187,6 +218,7 @@ fn ShopLayout() -> impl IntoView {
             <Footer/>
             <FloatingCart/>
             <crate::support::SupportWidget/>
+            <crate::push_prompt::PushPrompt/>
             <CartDrawer/>
         </Suspense>
     }

@@ -299,6 +299,7 @@ pub fn ProductCard(p: Product) -> impl IntoView {
                 <span class="absolute right-3 top-3 z-10 bg-green-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">{format!("Save {}%", p.save_pct())}</span>
             })}
             <a href=href.clone()><ProductImg p=p.clone()/></a>
+            <crate::wishlist::WishlistHeart id=p.id.clone()/>
             <a href=href class="mt-3 line-clamp-2 min-h-12 px-1 font-medium leading-6 hover:text-brand">{p.name.clone()}</a>
             <div class="px-1 mt-1"><Price p=p.clone()/></div>
             <button class=format!("{BTN_OUT} mt-3 w-full") on:click=move |_| add_or_open(cart, &id, has_variants, &slug)>

@@ -4,7 +4,7 @@
 
 use crate::api::catalog::{list_brands, list_categories, list_products, ProductFilter};
 use crate::api::combos::list_combos;
-pub use crate::model::{tk, Brand, Category, Combo, Product};
+pub use crate::model::{tk, Brand, Category, Combo, Product, PublicShopSettings, ResolvedSection, SitePage, SupportSettings};
 use leptos::prelude::*;
 
 type Res<T> = Resource<Result<Vec<T>, ServerFnError>>;
@@ -15,6 +15,10 @@ pub struct Catalog {
     pub cats: Res<Category>,
     pub brands: Res<Brand>,
     pub combos: Res<Combo>,
+    pub sections: Res<ResolvedSection>,
+    pub shop: Resource<Result<PublicShopSettings, ServerFnError>>,
+    pub site_pages: Res<SitePage>,
+    pub support: Resource<Result<SupportSettings, ServerFnError>>,
 }
 
 impl Catalog {
@@ -24,6 +28,13 @@ impl Catalog {
             cats: Resource::new(|| (), |_| list_categories()),
             brands: Resource::new(|| (), |_| list_brands()),
             combos: Resource::new(|| (), |_| list_combos()),
+            // Created once in App context: creating this Resource inside
+            // HomePage re-created it on every Transition re-render, looping
+            // SSR forever (homepage hang).
+            sections: Resource::new(|| (), |_| crate::api::cms::homepage_sections()),
+            shop: Resource::new(|| (), |_| crate::api::payments::get_public_shop_settings()),
+            site_pages: Resource::new(|| (), |_| crate::api::cms::list_site_pages()),
+            support: Resource::new(|| (), |_| crate::api::support::support_settings_get()),
         }
     }
     pub fn products(&self) -> Vec<Product> {
@@ -34,6 +45,15 @@ impl Catalog {
     }
     pub fn brands(&self) -> Vec<Brand> {
         self.brands.get().and_then(Result::ok).unwrap_or_default()
+    }
+    pub fn sections(&self) -> Option<Result<Vec<ResolvedSection>, ServerFnError>> {
+        self.sections.get()
+    }
+    pub fn shop(&self) -> Option<Result<PublicShopSettings, ServerFnError>> {
+        self.shop.get()
+    }
+    pub fn site_page(&self, slug: &str) -> Option<Result<Option<SitePage>, ServerFnError>> {
+        self.site_pages.get().map(|r| r.map(|pages| pages.into_iter().find(|p| p.slug == slug)))
     }
     pub fn combos(&self) -> Vec<Combo> {
         self.combos.get().and_then(Result::ok).unwrap_or_default()

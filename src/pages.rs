@@ -167,7 +167,6 @@ fn ComboDeals(title: String, combos: Vec<Combo>, fallback: Vec<Product>) -> impl
 pub fn HomePage() -> impl IntoView {
     let catalog = use_catalog();
     let content = use_content();
-    let sections = Resource::new(|| (), |_| crate::api::cms::homepage_sections());
     view! {
         <leptos_meta::Title text=move || content.get("global.seo.title")/>
         <leptos_meta::Meta name="description" content=move || content.get("global.seo.description")/>
@@ -176,7 +175,7 @@ pub fn HomePage() -> impl IntoView {
             let all = catalog.products();
             // Server-resolved sections; if that call fails, rebuild the original
             // layout from the code defaults so the home page never goes blank.
-            let resolved = match sections.get() {
+            let resolved = match catalog.sections() {
                 Some(Ok(list)) => list,
                 Some(Err(_)) => crate::content::default_homepage_sections()
                     .into_iter()
@@ -827,7 +826,8 @@ pub fn CheckoutPage() -> impl IntoView {
     let error = RwSignal::new(String::new());
     let done = RwSignal::new(None::<String>);
     // Payment picker: COD / manual bKash-Nagad / online gateways per shop settings.
-    let shop = Resource::new(|| (), |_| get_public_shop_settings());
+    let catalog = use_catalog();
+    let shop = catalog.shop;
     let payment = RwSignal::new("cash-on-delivery".to_string());
     let txn = RwSignal::new(String::new());
     let sender = RwSignal::new(String::new());
@@ -1048,7 +1048,8 @@ pub fn PaymentResultPage() -> impl IntoView {
     let phone = RwSignal::new(String::new());
     let gateway = RwSignal::new(String::new());
     let error = RwSignal::new(String::new());
-    let shop = Resource::new(|| (), |_| get_public_shop_settings());
+    let catalog = use_catalog();
+    let shop = catalog.shop;
     let state = Action::new(|(oid, ph): &(String, String)| payment_state(oid.clone(), ph.clone()));
     let start = Action::new(|(oid, gw, ph): &(String, String, String)| start_payment(oid.clone(), gw.clone(), ph.clone()));
     Effect::new(move |_| match start.value().get() {
@@ -1119,9 +1120,9 @@ pub fn PaymentResultPage() -> impl IntoView {
 /// `site_pages`, seeded with defaults on first load.
 #[component]
 pub fn InfoPage(slug: &'static str) -> impl IntoView {
-    let page = Resource::new(|| (), move |_| crate::api::cms::get_site_page(slug.to_string()));
+    let catalog = use_catalog();
     view! {
-        {move || match page.get() {
+        {move || match catalog.site_page(slug) {
             None => view! { <p class="py-20 text-center text-gray-500">"…"</p> }.into_any(),
             Some(Ok(Some(p))) => view! {
                 <Title text=format!("{} — Amar Bazar", p.title())/>

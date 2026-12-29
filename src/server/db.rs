@@ -8,7 +8,12 @@ static DB: OnceLock<Database> = OnceLock::new();
 pub async fn connect() -> mongodb::error::Result<()> {
     let uri = std::env::var("MONGODB_URI").unwrap_or_else(|_| "mongodb://127.0.0.1:27017".into());
     let name = std::env::var("MONGODB_DB").unwrap_or_else(|_| "amar_bazar".into());
-    let db = Client::with_uri_str(&uri).await?.database(&name);
+    // Bounded timeouts: a stuck Mongo must error, never hang a request
+    // (and with it an SSR Suspense/Transition boundary) forever.
+    let mut opts = mongodb::options::ClientOptions::parse(&uri).await?;
+    opts.server_selection_timeout = Some(std::time::Duration::from_secs(5));
+    opts.connect_timeout = Some(std::time::Duration::from_secs(5));
+    let db = Client::with_options(opts)?.database(&name);
     db.run_command(doc! { "ping": 1 }).await?;
     ensure_indexes(&db).await?;
     let _ = DB.set(db);

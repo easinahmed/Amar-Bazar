@@ -1,6 +1,19 @@
+#![recursion_limit = "512"]
+
 #[cfg(feature = "ssr")]
-#[tokio::main]
-async fn main() {
+fn main() {
+    // The storefront SSR view tree is deep; default 2 MiB worker stacks
+    // overflow rendering the homepage (abort/hang). Give workers room.
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .thread_stack_size(32 * 1024 * 1024)
+        .build()
+        .expect("tokio runtime")
+        .block_on(async_main());
+}
+
+#[cfg(feature = "ssr")]
+async fn async_main() {
     use amar_bazar::app::{shell, App};
     use axum::Router;
     use leptos::prelude::*;

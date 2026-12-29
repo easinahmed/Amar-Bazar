@@ -16,12 +16,15 @@ fn cache() -> &'static Mutex<Option<SiteContent>> {
 }
 
 pub fn invalidate() {
-    *cache().lock().unwrap() = None;
+    *cache().lock().unwrap_or_else(|p| p.into_inner()) = None;
 }
 
 /// Defaults merged with DB overrides. Cached in-process; saves invalidate.
 pub async fn load_site_content() -> Result<SiteContent, ServerFnError> {
-    if let Some(c) = cache().lock().unwrap().clone() {
+    // Scope the guard: a scrutinee temporary in `if let` would hold the
+    // std Mutex for the whole statement, blocking other tokio workers.
+    let cached = { cache().lock().unwrap_or_else(|p| p.into_inner()).clone() };
+    if let Some(c) = cached {
         return Ok(c);
     }
     let docs = find_vec(&col::<SiteContentDoc>(SITE_CONTENT), bson::doc! {}, None, None).await.map_err(crate::api::db_err)?;
@@ -39,7 +42,7 @@ pub async fn load_site_content() -> Result<SiteContent, ServerFnError> {
             content.slides = doc.slides;
         }
     }
-    *cache().lock().unwrap() = Some(content.clone());
+    *cache().lock().unwrap_or_else(|p| p.into_inner()) = Some(content.clone());
     Ok(content)
 }
 

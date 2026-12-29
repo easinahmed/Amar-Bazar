@@ -26,6 +26,17 @@ pub async fn get_site_page(slug: String) -> Result<Option<SitePage>, ServerFnErr
         .map_err(super::db_err)
 }
 
+/// All published info pages (loaded once in App context; creating a Resource
+/// per page component loops SSR under Transition).
+#[server(input = Json)]
+pub async fn list_site_pages() -> Result<Vec<SitePage>, ServerFnError> {
+    use crate::server::db::*;
+    crate::server::cms::ensure_site_pages().await?;
+    find_vec(&col::<SitePage>(SITE_PAGES), bson::doc! { "published": true }, None, None)
+        .await
+        .map_err(super::db_err)
+}
+
 /// Enabled homepage sections in order, products resolved to ids.
 #[server(input = Json)]
 pub async fn homepage_sections() -> Result<Vec<ResolvedSection>, ServerFnError> {

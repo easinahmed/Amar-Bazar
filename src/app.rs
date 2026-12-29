@@ -123,7 +123,7 @@ pub fn App() -> impl IntoView {
         <Stylesheet id="leptos" href="/pkg/amar-bazar.css"/>
         <Title text=move || content.get("global.seo.title")/>
         <Router>
-            <Routes fallback=|| view! { <Suspense><Header/><NotFound/><Footer/><CartDrawer/></Suspense> }>
+            <Routes fallback=|| view! { <Transition fallback=|| view! { <div class="grid min-h-screen place-items-center text-brand">"…"</div> }><Header/><NotFound/><Footer/><CartDrawer/></Transition> }>
                 <ParentRoute path=StaticSegment("admin") view=crate::admin::AdminLayout>
                     <Route path=StaticSegment("") view=crate::admin::Dashboard/>
                     <Route path=StaticSegment("orders") view=crate::admin::Orders/>
@@ -210,7 +210,7 @@ fn ShopLayout() -> impl IntoView {
     #[cfg(not(feature = "hydrate"))]
     let _ = &me;
     view! {
-        <Suspense fallback=|| view! { <div class="grid min-h-screen place-items-center text-brand">"…"</div> }>
+        <Transition fallback=|| view! { <div class="grid min-h-screen place-items-center text-brand">"…"</div> }>
             <Header/>
             <main class="min-h-[60vh]">
                 <Outlet/>
@@ -220,6 +220,6 @@ fn ShopLayout() -> impl IntoView {
             <crate::support::SupportWidget/>
             <crate::push_prompt::PushPrompt/>
             <CartDrawer/>
-        </Suspense>
+        </Transition>
     }
 }

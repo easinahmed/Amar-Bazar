@@ -33,7 +33,7 @@ fn err_text(e: &ServerFnError) -> String {
 
 #[component]
 pub fn SupportWidget() -> impl IntoView {
-    let settings = Resource::new(|| (), |_| support_settings_get());
+    let settings = crate::data::use_catalog().support;
     let open = RwSignal::new(false);
     let state = RwSignal::new(None::<ChatState>);
     let token = RwSignal::new(String::new());

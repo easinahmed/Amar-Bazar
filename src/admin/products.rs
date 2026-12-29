@@ -36,11 +36,38 @@ fn set_flag(p: &mut Product, k: &str, v: bool) {
     }
 }
 
+const TILES: [(&str, &str, &str); 9] = [
+    ("all", "All", "সব"),
+    ("low", "Low stock", "কম স্টক"),
+    ("out", "Out of stock", "স্টক শেষ"),
+    ("no_cost", "No cost", "ক্রয়মূল্য নেই"),
+    ("featured", "Featured", "ফিচার্ড"),
+    ("best_seller", "Best seller", "বেস্ট সেলার"),
+    ("just_landed", "New arrival", "নতুন"),
+    ("combo_deal", "Combo deal", "কম্বো"),
+    ("hidden", "Hidden", "লুকানো"),
+];
+
+fn tile_match(p: &Product, tile: &str) -> bool {
+    match tile {
+        "low" => crate::rules::stock_status(p.stock, crate::api::dashboard::LOW_STOCK_AT) == "low",
+        "out" => p.stock <= 0,
+        "no_cost" => crate::rules::product_missing_cost(p),
+        "featured" => p.featured,
+        "best_seller" => p.best_seller,
+        "just_landed" => p.just_landed,
+        "combo_deal" => p.combo_deal,
+        "hidden" => !p.is_active,
+        _ => true,
+    }
+}
+
 #[component]
 pub fn Products() -> impl IntoView {
     let hidden = RwSignal::new(true);
     let list = Resource::new(move || hidden.get(), admin_products);
     let search = RwSignal::new(String::new());
+    let tile = RwSignal::new("all".to_string());
     let error = RwSignal::new(String::new());
     let l = expect_context::<Lang>().0;
     view! {
@@ -49,6 +76,21 @@ pub fn Products() -> impl IntoView {
                 <h1 class="text-2xl font-bold">{t("Products", "পণ্য")}</h1>
                 <a href="/admin/products/new" class=format!("{BTN_SM} ml-auto")>{t("+ Add product", "+ নতুন পণ্য")}</a>
             </div>
+            <Transition fallback=|| ()>
+                <div class="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-9">
+                    {TILES.iter().map(|(k, en, bn)| {
+                        let (k, en, bn) = (*k, *en, *bn);
+                        view! {
+                            <Tile label=Signal::derive(move || if l.get() { bn } else { en })
+                                value=Signal::derive(move || list.get().and_then(Result::ok)
+                                    .map(|items| items.iter().filter(|p| tile_match(p, k)).count().to_string())
+                                    .unwrap_or_else(|| "—".into()))
+                                active=Signal::derive(move || tile.get() == k)
+                                on_click=Callback::new(move |_| tile.set(k.to_string()))/>
+                        }
+                    }).collect_view()}
+                </div>
+            </Transition>
             <div class="flex flex-wrap items-center gap-3">
                 <input class=format!("{INPUT} max-w-sm") placeholder=t("Search name, brand, category", "নাম, ব্র্যান্ড, ক্যাটাগরি খুঁজুন") bind:value=search/>
                 <label class="flex items-center gap-2 text-sm"><input type="checkbox" bind:checked=hidden/>{t("Show hidden", "লুকানোগুলোও দেখান")}</label>
@@ -59,7 +101,10 @@ pub fn Products() -> impl IntoView {
                     Err(e) => view! { <p class="text-red-600">{err_text(&e)}</p> }.into_any(),
                     Ok(items) => {
                         let q = search.get().to_lowercase();
-                        let rows: Vec<Product> = items.into_iter().filter(|p| q.is_empty() || format!("{} {} {}", p.name, p.brand, p.category).to_lowercase().contains(&q)).collect();
+                        let rows: Vec<Product> = items.into_iter()
+                            .filter(|p| tile_match(p, &tile.get()))
+                            .filter(|p| q.is_empty() || format!("{} {} {}", p.name, p.brand, p.category).to_lowercase().contains(&q))
+                            .collect();
                         view! {
                             <div class=format!("{CARD} overflow-x-auto p-0")>
                                 <table class="min-w-full text-sm">
@@ -103,13 +148,20 @@ fn ProductRow(p: Product, error: RwSignal<String>, reload: Callback<()>) -> impl
             reload.run(());
         }
     });
+    let navigate = use_navigate();
+    let dup = Action::new(|id: &String| duplicate_product(id.clone()));
+    Effect::new(move |_| match dup.value().get() {
+        Some(Ok(p)) => navigate(&format!("/admin/products/{}", p.id), Default::default()),
+        Some(Err(e)) => error.set(err_text(&e)),
+        None => {}
+    });
     let del = Action::new(|id: &String| delete_product(id.clone()));
     Effect::new(move |_| match del.value().get() {
         Some(Ok(_)) => reload.run(()),
         Some(Err(e)) => error.set(err_text(&e)),
         None => {}
     });
-    let (id1, id2, id3, id4) = (id.clone(), id.clone(), id.clone(), id.clone());
+    let (id1, id2, id3, id4, id5) = (id.clone(), id.clone(), id.clone(), id.clone(), id.clone());
     let p = row.get_untracked();
     view! {
         <tr class="hover:bg-gray-50">
@@ -150,7 +202,9 @@ fn ProductRow(p: Product, error: RwSignal<String>, reload: Callback<()>) -> impl
                     </td>
                 }
             }).collect_view()}
-            <td class=TD>
+            <td class=format!("{TD} whitespace-nowrap")>
+                <button class="mr-2 text-xs font-semibold text-brand disabled:opacity-50" disabled=move || dup.pending().get()
+                    on:click=move |_| { dup.dispatch(id5.clone()); }>{t("Duplicate", "কপি করুন")}</button>
                 <ConfirmButton label=Signal::derive(t("Delete", "মুছুন")) on_confirm=Callback::new(move |_| { del.dispatch(id4.clone()); })/>
             </td>
         </tr>

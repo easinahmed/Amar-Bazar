@@ -113,23 +113,14 @@ pub async fn save_shop(incoming: ShopSettings, actor: &str) -> Result<ShopSettin
     Ok(saved)
 }
 
-/// Stub until the gateway integrations land (Phase 9): reports missing credentials honestly
-/// and never pretends a live connection was tested. Records the attempt either way.
+/// Real connection test per gateway (see `server::payments::run_test`): bKash grants
+/// a token, Nagad parses/seals with its RSA keys, SSLCommerz checks reachability
+/// without creating a session. Records the attempt either way.
 pub async fn test_gateway(gateway: &str) -> Result<GatewayTestResult, ServerFnError> {
-    let fields = gateway_fields(gateway).ok_or_else(|| err("Unknown gateway"))?;
+    gateway_fields(gateway).ok_or_else(|| err("Unknown gateway"))?;
     let mut settings = load_payment().await?;
-    let g = settings.gateway(gateway).expect("known gateway");
-    let missing: Vec<&str> = fields.iter().copied().filter(|f| g.credentials.get(*f).map(|v| v.trim().is_empty()).unwrap_or(true)).collect();
-    let result = GatewayTestResult {
-        gateway: gateway.to_string(),
-        ok: false,
-        message: if missing.is_empty() {
-            format!("Credentials are saved, but the live {gateway} connection test is not built yet (gateway integration phase). Nothing was contacted.")
-        } else {
-            format!("Credentials missing for {gateway}: {}. Save them first, then test.", missing.join(", "))
-        },
-        tested_at: now_ms(),
-    };
+    let (ok, message) = super::payments::run_test(gateway, &settings).await;
+    let result = GatewayTestResult { gateway: gateway.to_string(), ok, message, tested_at: now_ms() };
     let g = settings.gateway_mut(gateway).expect("known gateway");
     g.last_test_at = result.tested_at;
     g.last_test_result = result.message.clone();

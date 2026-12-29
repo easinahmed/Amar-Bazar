@@ -60,9 +60,25 @@ impl Cart {
     pub fn count(&self) -> u32 {
         self.items.with(|v| v.iter().map(|i| i.1).sum())
     }
-    /// A cart key is "product id" or "product id|variant id". Returns the product priced and
-    /// named as that variant, or None when it is no longer for sale.
+    /// A cart key is "product id", "product id|variant id" or "combo:combo id". Returns
+    /// the line priced and named for display, or None when it is no longer for sale.
     pub fn resolve(&self, key: &str) -> Option<crate::data::Product> {
+        if let Some(combo_id) = key.strip_prefix("combo:") {
+            let c = self.catalog.combo_by_id(combo_id)?;
+            return Some(crate::data::Product {
+                id: key.to_string(),
+                name: c.name,
+                slug: c.slug,
+                price: c.price,
+                original_price: c.separately_price,
+                stock: c.stock,
+                images: c.images,
+                category: "combo".into(),
+                combo_deal: true,
+                is_active: true,
+                ..Default::default()
+            });
+        }
         let (pid, vid) = key.split_once('|').unwrap_or((key, ""));
         let mut p = self.catalog.by_id(pid)?;
         if !vid.is_empty() {
@@ -94,13 +110,15 @@ pub fn App() -> impl IntoView {
     provide_meta_context();
     let catalog = crate::data::Catalog::load();
     provide_context(catalog);
+    let content = crate::content::Content::load();
+    provide_context(content);
     // Storefront labels are Bangla; the admin panel provides its own switchable one.
     provide_context(crate::admin::Lang(RwSignal::new(true)));
     provide_context(Cart { items: RwSignal::new(vec![]), open: RwSignal::new(false), catalog });
 
     view! {
         <Stylesheet id="leptos" href="/pkg/amar-bazar.css"/>
-        <Title text="Amar Bazar — নিরাপদ খাবারের ঠিকানা"/>
+        <Title text=move || content.get("global.seo.title")/>
         <Router>
             <Routes fallback=|| view! { <Suspense><Header/><NotFound/><Footer/><CartDrawer/></Suspense> }>
                 <ParentRoute path=StaticSegment("admin") view=crate::admin::AdminLayout>
@@ -110,25 +128,46 @@ pub fn App() -> impl IntoView {
                     <Route path=StaticSegment("courier") view=crate::admin::CourierPage/>
                     <Route path=(StaticSegment("orders"), ParamSegment("id")) view=crate::admin::OrderDetailPage/>
                     <Route path=StaticSegment("products") view=crate::admin::Products/>
+                    <Route path=StaticSegment("inventory") view=crate::admin::Inventory/>
+                    <Route path=StaticSegment("combo-deals") view=crate::admin::ComboDeals/>
                     <Route path=(StaticSegment("products"), ParamSegment("id")) view=crate::admin::ProductEdit/>
                     <Route path=StaticSegment("categories") view=crate::admin::Categories/>
                     <Route path=StaticSegment("brands") view=crate::admin::Brands/>
                     <Route path=StaticSegment("customers") view=crate::admin::Customers/>
                     <Route path=(StaticSegment("customers"), ParamSegment("id")) view=crate::admin::CustomerDetailPage/>
                     <Route path=StaticSegment("reviews") view=crate::admin::Reviews/>
+                    <Route path=StaticSegment("finance") view=crate::admin::FinancePage/>
+                    <Route path=StaticSegment("conversations") view=crate::admin::Conversations/>
+                    <Route path=StaticSegment("landing-pages") view=crate::admin::LandingPages/>
+                    <Route path=(StaticSegment("landing-pages"), ParamSegment("id")) view=crate::admin::LandingEditor/>
+                    <Route path=StaticSegment("cms") view=crate::admin::Cms/>
+                    <Route path=StaticSegment("homepage-sections") view=crate::admin::HomepageSections/>
                     <Route path=StaticSegment("team") view=crate::admin::Team/>
+                    <Route path=StaticSegment("tasks") view=crate::admin::Tasks/>
                     <Route path=StaticSegment("settings") view=crate::admin::SettingsPage/>
                     <Route path=(StaticSegment("settings"), StaticSegment("payments")) view=crate::admin::PaymentSettingsPage/>
                 </ParentRoute>
+                <Route path=(StaticSegment("lp"), ParamSegment("slug")) view=crate::landing::LandingPageView/>
                 <ParentRoute path=StaticSegment("") view=ShopLayout>
                     <Route path=StaticSegment("") view=HomePage/>
                     <Route path=(StaticSegment("products"), ParamSegment("slug")) view=ProductPage/>
+                    <Route path=(StaticSegment("combo"), ParamSegment("slug")) view=ComboPage/>
                     <Route path=(StaticSegment("category"), ParamSegment("slug")) view=CategoryPage/>
                     <Route path=StaticSegment("search") view=SearchPage/>
                     <Route path=StaticSegment("checkout") view=CheckoutPage/>
                     <Route path=StaticSegment("login") view=crate::account::LoginPage/>
                     <Route path=StaticSegment("account") view=crate::account::AccountPage/>
                     <Route path=StaticSegment("track-order") view=crate::account::TrackOrderPage/>
+                    <Route path=StaticSegment("contact") view=crate::support::ContactPage/>
+                    <Route path=StaticSegment("about") view=|| view! { <InfoPage slug="about"/> }/>
+                    <Route path=StaticSegment("faq") view=|| view! { <InfoPage slug="faq"/> }/>
+                    <Route path=StaticSegment("privacy") view=|| view! { <InfoPage slug="privacy"/> }/>
+                    <Route path=StaticSegment("terms") view=|| view! { <InfoPage slug="terms"/> }/>
+                    <Route path=StaticSegment("refund") view=|| view! { <InfoPage slug="refund"/> }/>
+                    <Route path=StaticSegment("shipping") view=|| view! { <InfoPage slug="shipping"/> }/>
+                    <Route path=StaticSegment("payment-policy") view=|| view! { <InfoPage slug="payment-policy"/> }/>
+                    <Route path=StaticSegment("how-to-order") view=|| view! { <InfoPage slug="how-to-order"/> }/>
+                    <Route path=StaticSegment("support") view=|| view! { <InfoPage slug="support"/> }/>
                 </ParentRoute>
             </Routes>
         </Router>
@@ -146,6 +185,7 @@ fn ShopLayout() -> impl IntoView {
             </main>
             <Footer/>
             <FloatingCart/>
+            <crate::support::SupportWidget/>
             <CartDrawer/>
         </Suspense>
     }

@@ -1,4 +1,5 @@
 use crate::app::use_cart;
+use crate::content::use_content;
 use crate::data::*;
 use crate::ui::*;
 use leptos::prelude::*;
@@ -6,40 +7,53 @@ use leptos_meta::Title;
 use leptos_router::hooks::{use_navigate, use_params_map, use_query_map};
 use std::time::Duration;
 
-static SLIDES: &[(&str, &str, &str, &str)] = &[
-    ("খাঁটি সরিষার তেল", "৫ লিটারে ১০০ টাকা ছাড়", "তেল", "bg-amber-100"),
-    ("সুন্দরবনের খাঁটি মধু", "১ কেজিতে ১০০ টাকা ছাড়", "মধু", "bg-orange-100"),
-    ("প্রিমিয়াম আজওয়া খেজুর", "সীমিত সময়ের অফার", "খেজুর", "bg-rose-100"),
-];
-
 #[component]
 fn Hero() -> impl IntoView {
+    let content = use_content();
     let idx = RwSignal::new(0usize);
     // Effects run only in the browser, so the timer never starts during SSR.
     Effect::new(move |_| {
-        set_interval(move || idx.update(|i| *i = (*i + 1) % SLIDES.len()), Duration::from_secs(5));
+        set_interval(
+            move || {
+                let n = content.slides().len().max(1);
+                idx.update(|i| *i = (*i + 1) % n);
+            },
+            Duration::from_secs(5),
+        );
     });
     view! {
         <section class="mx-auto grid max-w-7xl gap-5 px-4 pt-5 md:grid-cols-[2fr_1fr]">
             <div class="relative aspect-[5/2] overflow-hidden">
-                {SLIDES.iter().enumerate().map(|(i, (title, sub, word, bg))| view! {
-                    <a
-                        href="/category/offer"
-                        class=move || format!(
-                            "absolute inset-0 flex items-center justify-between gap-4 px-6 md:px-14 transition-opacity duration-700 {bg} {}",
-                            if idx.get() == i { "opacity-100" } else { "opacity-0 pointer-events-none" }
-                        )
-                    >
-                        <div>
-                            <p class="text-2xl font-bold text-amber-900 md:text-5xl">{*title}</p>
-                            <p class="mt-2 text-lg font-semibold text-red-700 md:mt-4 md:text-3xl">{*sub}</p>
-                            <span class=format!("{BTN} mt-4 md:mt-6")>"এখনই কিনুন"</span>
-                        </div>
-                        <span class="hidden text-6xl font-bold text-brand/40 md:block md:text-8xl">{*word}</span>
-                    </a>
-                }).collect_view()}
+                {move || {
+                    let slides = content.slides();
+                    let shop_now = content.get("home.hero.shop_now");
+                    slides.iter().enumerate().map(|(i, slide)| {
+                        let slide = slide.clone();
+                        let shop_now = shop_now.clone();
+                        view! {
+                            <a
+                                href=slide.link.clone()
+                                class=move || format!(
+                                    "absolute inset-0 flex items-center justify-between gap-4 px-6 md:px-14 transition-opacity duration-700 {} {}",
+                                    slide.bg,
+                                    if idx.get() == i { "opacity-100" } else { "opacity-0 pointer-events-none" }
+                                )
+                            >
+                                {(!slide.image.is_empty()).then(|| view! {
+                                    <img src=slide.image.clone() alt="" class="absolute inset-0 h-full w-full object-cover"/>
+                                })}
+                                <div class="relative">
+                                    <p class="text-2xl font-bold text-amber-900 md:text-5xl">{slide.title().to_string()}</p>
+                                    <p class="mt-2 text-lg font-semibold text-red-700 md:mt-4 md:text-3xl">{slide.subtitle().to_string()}</p>
+                                    <span class=format!("{BTN} mt-4 md:mt-6")>{shop_now}</span>
+                                </div>
+                                <span class="relative hidden text-6xl font-bold text-brand/40 md:block md:text-8xl">{slide.word.clone()}</span>
+                            </a>
+                        }
+                    }).collect_view()
+                }}
                 <div class="absolute bottom-4 left-6 flex gap-2">
-                    {(0..SLIDES.len()).map(|i| view! {
+                    {move || (0..content.slides().len()).map(|i| view! {
                         <button
                             aria-label=format!("Slide {}", i + 1)
                             on:click=move |_| idx.set(i)
@@ -48,22 +62,21 @@ fn Hero() -> impl IntoView {
                     }).collect_view()}
                 </div>
             </div>
-            <a href="/category/gurr" class="flex flex-col items-center justify-center bg-forest p-6 text-center text-white">
-                <p class="text-2xl font-bold md:text-3xl">"ঝোলা, দানাদার অথবা পাটালি"</p>
-                <p class="mt-1 text-lg">"শীতের সেরা খেজুর গুড়"</p>
-                <span class="mt-3 bg-emerald-500 px-4 py-1.5 font-semibold">"প্রি-অর্ডার করুন এখনি"</span>
-                
+            <a href=move || content.get("home.hero.side_link") class="flex flex-col items-center justify-center bg-forest p-6 text-center text-white">
+                <p class="text-2xl font-bold md:text-3xl">{move || content.get("home.hero.side_title")}</p>
+                <p class="mt-1 text-lg">{move || content.get("home.hero.side_sub")}</p>
+                <span class="mt-3 bg-emerald-500 px-4 py-1.5 font-semibold">{move || content.get("home.hero.side_cta")}</span>
             </a>
         </section>
     }
 }
 
 #[component]
-fn FeaturedCategories() -> impl IntoView {
+fn FeaturedCategories(title: String) -> impl IntoView {
     let catalog = use_catalog();
     view! {
         <section class="mx-auto max-w-7xl px-4 py-8">
-            <h2 class="mb-6 text-center text-2xl font-semibold">"Featured Categories"</h2>
+            <h2 class="mb-6 text-center text-2xl font-semibold">{title}</h2>
             <Carousel>
                 {catalog.cats().into_iter().map(|c| view! {
                     <a href=format!("/category/{}", c.slug) class="group w-28 shrink-0 snap-start text-center md:w-36">
@@ -82,34 +95,68 @@ fn FeaturedCategories() -> impl IntoView {
     }
 }
 
+/// Home combo row: real combos from the combos collection; while none exist yet it
+/// falls back to products flagged combo_deal (the old behaviour).
 #[component]
-fn ComboDeals(items: Vec<Product>) -> impl IntoView {
+fn ComboDeals(title: String, combos: Vec<Combo>, fallback: Vec<Product>) -> impl IntoView {
     let cart = use_cart();
+    let content = use_content();
     view! {
         <section class="mx-auto max-w-7xl px-4 py-6">
             <div class=" bg-orange-50 p-5 md:p-10">
                 <div class="mb-6 flex items-center justify-between">
                     <h2 class="flex items-center gap-3 text-xl font-bold md:text-2xl">
                         <span class="grid w-9 h-9 place-items-center bg-brand text-white"><Icon d=ic::GIFT cls="w-5 h-5"/></span>
-                        "Exclusive Combo Deals"
+                        {title}
                     </h2>
-                    <a href="/category/combo" class=BTN>"View All Combos →"</a>
+                    <a href="/category/combo" class=BTN>{content.get("shop.labels.view_all_combos")}</a>
                 </div>
                 <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
-                    {items.into_iter().take(4).map(|p| {
-                        let pct = format!("Save {}%", p.save_pct());
-                        let id = p.id.clone();
-                        view! {
-                            <div class="group relative bg-white p-2">
-                                {(p.save() > 0).then(|| view! { <span class="absolute left-2 top-2 z-10 bg-green-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">{pct}</span> })}
-                                <span class="absolute right-2 top-2 z-10 bg-brand px-1.5 py-0.5 text-[11px] font-semibold text-white">"Combo Offer"</span>
-                                <a href=format!("/products/{}", p.slug)><ProductImg p=p.clone() badge=false/></a>
-                                <p class="mt-2 px-1 font-medium">{p.name.clone()}</p>
-                                <div class="px-1"><Price p=p.clone()/></div>
-                                <button class=format!("{BTN} mt-3 w-full") on:click=move |_| cart.add(&id, 1)>"Add To Cart"</button>
-                            </div>
-                        }
-                    }).collect_view()}
+                    {if combos.is_empty() {
+                        fallback.into_iter().take(4).map(|p| {
+                            let pct = format!("Save {}%", p.save_pct());
+                            let id = p.id.clone();
+                            view! {
+                                <div class="group relative bg-white p-2">
+                                    {(p.save() > 0).then(|| view! { <span class="absolute left-2 top-2 z-10 bg-green-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">{pct}</span> })}
+                                    <span class="absolute right-2 top-2 z-10 bg-brand px-1.5 py-0.5 text-[11px] font-semibold text-white">{content.get("shop.labels.combo_offer")}</span>
+                                    <a href=format!("/products/{}", p.slug)><ProductImg p=p.clone() badge=false/></a>
+                                    <p class="mt-2 px-1 font-medium">{p.name.clone()}</p>
+                                    <div class="px-1"><Price p=p.clone()/></div>
+                                    <button class=format!("{BTN} mt-3 w-full") on:click=move |_| cart.add(&id, 1)>{content.get("shop.labels.add_to_cart")}</button>
+                                </div>
+                            }.into_any()
+                        }).collect_view().into_any()
+                    } else {
+                        combos.into_iter().take(4).map(|c| {
+                            let pct = format!("Save {}%", c.save_pct());
+                            let key = format!("combo:{}", c.id);
+                            let out = c.stock <= 0;
+                            view! {
+                                <div class="group relative bg-white p-2">
+                                    {(c.save() > 0).then(|| view! { <span class="absolute left-2 top-2 z-10 bg-green-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">{pct}</span> })}
+                                    <span class="absolute right-2 top-2 z-10 bg-brand px-1.5 py-0.5 text-[11px] font-semibold text-white">{content.get("shop.labels.combo_offer")}</span>
+                                    <a href=format!("/combo/{}", c.slug)>
+                                        <div class="relative grid aspect-square w-full place-items-center overflow-hidden bg-rose-50">
+                                            {match c.image() {
+                                                Some(u) => view! { <img src=u.to_string() alt=c.name.clone() loading="lazy" class="h-full w-full object-cover"/> }.into_any(),
+                                                None => view! { <span class="text-7xl font-bold text-brand/60">{placeholder_letter(&c.name)}</span> }.into_any(),
+                                            }}
+                                        </div>
+                                    </a>
+                                    <a href=format!("/combo/{}", c.slug) class="mt-2 block px-1 font-medium hover:text-brand">{c.name.clone()}</a>
+                                    <p class="px-1 text-xs text-gray-500">{c.items.len()}" items together"</p>
+                                    <div class="flex items-baseline gap-2 px-1 font-bold">
+                                        <span class="text-brand">{tk(c.price)}</span>
+                                        {(c.separately_price > c.price).then(|| view! { <del class="text-sm text-gray-400">{tk(c.separately_price)}</del> })}
+                                    </div>
+                                    <button class=format!("{BTN} mt-3 w-full disabled:opacity-50") disabled=out on:click=move |_| cart.add(&key, 1)>
+                                        {if out { content.get("shop.labels.out_of_stock") } else { content.get("shop.labels.add_to_cart") }}
+                                    </button>
+                                </div>
+                            }.into_any()
+                        }).collect_view().into_any()
+                    }}
                 </div>
             </div>
         </section>
@@ -119,38 +166,75 @@ fn ComboDeals(items: Vec<Product>) -> impl IntoView {
 #[component]
 pub fn HomePage() -> impl IntoView {
     let catalog = use_catalog();
-    move || {
-        let all = catalog.products();
-        let best: Vec<_> = all.iter().filter(|p| p.best_seller).take(4).cloned().collect();
-        let mut cooking = by_category(&all, "oil");
-        cooking.extend(by_category(&all, "spices"));
-        view! {
-            <Hero/>
-            <FeaturedCategories/>
-            <section class="mx-auto max-w-7xl px-4 py-6">
-                <SectionHead title="Top Selling Products" href="/category/all"/>
-                <div class="grid gap-5 md:grid-cols-2">{best.into_iter().map(|p| view! { <BigCard p/> }).collect_view()}</div>
-            </section>
-            <section class="mx-auto max-w-7xl px-4 py-6">
-                <SectionHead title="Our Brands"/>
-                <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
-                    {catalog.brands().into_iter().take(8).map(|b| view! {
-                        <div class="flex h-28 items-center justify-center gap-3 border border-gray-200 bg-white text-xl font-bold text-forest">
-                            {if b.image.is_empty() { b.name.clone().into_any() } else { view! { <img src=b.image.clone() alt=b.name.clone() class="max-h-20 object-contain"/> }.into_any() }}
-                        </div>
-                    }).collect_view()}
-                </div>
-            </section>
-            <ProductRow title="All Natural Honey" href="/category/honey" items=by_category(&all, "honey")/>
-            <ComboDeals items=by_category(&all, "combo")/>
-            <ProductRow title="Premium Dates" href="/category/dates" items=by_category(&all, "dates")/>
-            <ProductRow title="Cooking Essentials" href="/category/oil" items=cooking/>
-            <ProductRow title="Organic Certified" href="/category/certified" items=by_category(&all, "certified")/>
-            <section class="mx-auto max-w-7xl px-4 py-6">
-                <SectionHead title="Just For You"/>
-                <ProductGrid items=all/>
-            </section>
-        }
+    let content = use_content();
+    let sections = Resource::new(|| (), |_| crate::api::cms::homepage_sections());
+    view! {
+        <leptos_meta::Title text=move || content.get("global.seo.title")/>
+        <leptos_meta::Meta name="description" content=move || content.get("global.seo.description")/>
+        <Hero/>
+        {move || {
+            let all = catalog.products();
+            // Server-resolved sections; if that call fails, rebuild the original
+            // layout from the code defaults so the home page never goes blank.
+            let resolved = match sections.get() {
+                Some(Ok(list)) => list,
+                Some(Err(_)) => crate::content::default_homepage_sections()
+                    .into_iter()
+                    .filter(|s| s.enabled)
+                    .map(|s| crate::model::ResolvedSection {
+                        key: s.key.clone(),
+                        title: s.title().to_string(),
+                        kind: s.kind.clone(),
+                        layout: s.layout.clone(),
+                        href: s.href(),
+                        product_ids: crate::content::resolve_section_ids(&s, &all),
+                        curated: false,
+                    })
+                    .collect(),
+                None => vec![],
+            };
+            resolved.into_iter().map(|sec| {
+                let items: Vec<Product> = sec
+                    .product_ids
+                    .iter()
+                    .filter_map(|id| all.iter().find(|p| &p.id == id).cloned())
+                    .collect();
+                match sec.kind.as_str() {
+                    "categories" => view! { <FeaturedCategories title=sec.title.clone()/> }.into_any(),
+                    "brands" => view! {
+                        <section class="mx-auto max-w-7xl px-4 py-6">
+                            <SectionHead title=sec.title.clone()/>
+                            <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
+                                {catalog.brands().into_iter().take(8).map(|b| view! {
+                                    <div class="flex h-28 items-center justify-center gap-3 border border-gray-200 bg-white text-xl font-bold text-forest">
+                                        {if b.image.is_empty() { b.name.clone().into_any() } else { view! { <img src=b.image.clone() alt=b.name.clone() class="max-h-20 object-contain"/> }.into_any() }}
+                                    </div>
+                                }).collect_view()}
+                            </div>
+                        </section>
+                    }.into_any(),
+                    "combos" if !sec.curated => view! {
+                        <ComboDeals title=sec.title.clone() combos=catalog.combos() fallback=by_category(&all, "combo")/>
+                    }.into_any(),
+                    _ if items.is_empty() => view! { <span class="hidden"></span> }.into_any(),
+                    _ if sec.layout == "big" => view! {
+                        <section class="mx-auto max-w-7xl px-4 py-6">
+                            <SectionHead title=sec.title.clone() href=sec.href.clone()/>
+                            <div class="grid gap-5 md:grid-cols-2">
+                                {items.into_iter().take(4).map(|p| view! { <BigCard p/> }).collect_view()}
+                            </div>
+                        </section>
+                    }.into_any(),
+                    _ if sec.layout == "grid" => view! {
+                        <section class="mx-auto max-w-7xl px-4 py-6">
+                            <SectionHead title=sec.title.clone() href=sec.href.clone()/>
+                            <ProductGrid items/>
+                        </section>
+                    }.into_any(),
+                    _ => view! { <ProductRow title=sec.title.clone() href=sec.href.clone() items/> }.into_any(),
+                }
+            }).collect_view()
+        }}
     }
 }
 
@@ -189,6 +273,7 @@ pub fn ProductPage() -> impl IntoView {
 #[component]
 fn ProductDetail(p: Product, related: Vec<Product>) -> impl IntoView {
     let cart = use_cart();
+    let content = use_content();
     let navigate = use_navigate();
     let qty = RwSignal::new(1u32);
     let pics: Vec<String> = p.images.clone();
@@ -285,7 +370,7 @@ fn ProductDetail(p: Product, related: Vec<Product>) -> impl IntoView {
                             })
                         }}
                     </div>
-                    {move || (!in_stock()).then(|| view! { <p class="mt-2 text-sm font-semibold text-red-600">"Out of stock"</p> })}
+                    {move || (!in_stock()).then(|| view! { <p class="mt-2 text-sm font-semibold text-red-600">{content.get("shop.labels.out_of_stock")}</p> })}
                     <hr class="my-5"/>
                     {p.options.iter().map(|o| {
                         let name = o.name.clone();
@@ -307,23 +392,23 @@ fn ProductDetail(p: Product, related: Vec<Product>) -> impl IntoView {
                         }
                     }).collect_view()}
                     <div class="flex items-center gap-6">
-                        <span class="text-sm">"Quantity:"</span>
+                        <span class="text-sm">{content.get("shop.labels.quantity")}</span>
                         <QtyStepper value=qty.into() on_set=move |n| qty.set(n.max(1))/>
                     </div>
                     <div class="mt-5 grid gap-3 sm:grid-cols-2">
                         <button class=format!("{BTN} py-3 disabled:opacity-50") disabled=move || !in_stock() on:click=move |_| { add(); }>
-                            <Icon d=ic::BAG cls="w-4 h-4"/>"ADD TO CART"
+                            <Icon d=ic::BAG cls="w-4 h-4"/>{content.get("shop.labels.add_to_cart").to_uppercase()}
                         </button>
                         <button
                             class=" bg-forest py-3 text-sm font-semibold text-white hover:bg-black disabled:opacity-50"
                             disabled=move || !in_stock()
                             on:click=move |_| if add() { navigate("/checkout", Default::default()) }
-                        >"BUY NOW"</button>
+                        >{content.get("shop.labels.buy_now").to_uppercase()}</button>
                         <a href="https://wa.me/8801000000000" target="_blank" rel="noopener" class="flex items-center justify-center gap-2 bg-green-600 py-3 text-sm font-semibold text-white hover:bg-green-700">
-                            <Icon d=ic::CHAT cls="w-4 h-4"/>"Order On WhatsApp"
+                            <Icon d=ic::CHAT cls="w-4 h-4"/>{content.get("shop.labels.whatsapp_order")}
                         </a>
                         <a href="tel:+8801000000000" class="flex items-center justify-center gap-2 bg-indigo-800 py-3 text-sm font-semibold text-white hover:bg-indigo-900">
-                            <Icon d=ic::PHONE cls="w-4 h-4"/>"Call For Order"
+                            <Icon d=ic::PHONE cls="w-4 h-4"/>{content.get("shop.labels.call_order")}
                         </a>
                     </div>
                     <Show when=move || !error.read().is_empty()><p class="mt-3 text-sm text-red-600" role="alert">{move || error.get()}</p></Show>
@@ -352,7 +437,7 @@ fn ProductDetail(p: Product, related: Vec<Product>) -> impl IntoView {
                 </Show>
             </div>
         </section>
-        <ProductRow title="Related Products" href="/category/all" link_text="More Products" items=related autoplay=true/>
+        <ProductRow title=content.get("shop.labels.related_products") href="/category/all" link_text=content.get("shop.labels.more_products") items=related autoplay=true/>
     }
 }
 
@@ -514,6 +599,169 @@ fn Reviews(product_id: String) -> impl IntoView {
     }
 }
 
+
+#[component]
+pub fn ComboPage() -> impl IntoView {
+    let params = use_params_map();
+    let catalog = use_catalog();
+    move || {
+        let slug = params.read().get("slug").unwrap_or_default();
+        match catalog.combos().into_iter().find(|c| c.slug == slug) {
+            None => view! { <NotFound/> }.into_any(),
+            Some(c) => view! { <ComboDetail c/> }.into_any(),
+        }
+    }
+}
+
+/// Combo detail, following the product page layout: gallery, price vs separately-bought,
+/// what is inside, quantity, add / buy now. The combo sells from its own stock.
+#[component]
+fn ComboDetail(c: Combo) -> impl IntoView {
+    let cart = use_cart();
+    let content = use_content();
+    let navigate = use_navigate();
+    let qty = RwSignal::new(1u32);
+    let thumb = RwSignal::new(0usize);
+    let pics = c.images.clone();
+    let combo_name = c.name.clone();
+    let n = pics.len().max(1);
+    let key = format!("combo:{}", c.id);
+    let out = c.stock <= 0;
+    let desc = if !c.full_description_en.is_empty() {
+        c.full_description_en.clone()
+    } else if !c.description_en.is_empty() {
+        c.description_en.clone()
+    } else {
+        c.description_bn.clone()
+    };
+    let bn_desc = if c.full_description_bn.is_empty() { c.description_bn.clone() } else { c.full_description_bn.clone() };
+    let arrow = "absolute top-1/2 z-10 -translate-y-1/2 grid w-8 h-8 place-items-center bg-white/90 text-gray-600 shadow hover:text-brand";
+    view! {
+        <Title text=format!("{} — Amar Bazar", c.name)/>
+        <nav class="mx-auto max-w-7xl px-4 py-3 text-sm text-gray-500">
+            <a href="/" class="hover:text-brand">"Home"</a>" › "<a href="/category/combo" class="hover:text-brand">"Combos"</a>
+        </nav>
+        <section class="mx-auto max-w-7xl px-4">
+            <div class="grid gap-8 bg-white p-4 md:grid-cols-2 md:p-8">
+                <div class="flex gap-4">
+                    {(pics.len() > 1).then(|| view! {
+                        <div class="flex w-16 flex-col gap-3 md:w-20">
+                            {pics.iter().enumerate().map(|(i, u)| view! {
+                                <button aria-label=format!("Image {}", i + 1) on:click=move |_| thumb.set(i)
+                                    class=move || format!("aspect-square overflow-hidden border-2 {}", if thumb.get() == i { "border-brand" } else { "border-gray-200" })>
+                                    <img src=u.clone() alt="" class="h-full w-full object-cover"/>
+                                </button>
+                            }).collect_view()}
+                        </div>
+                    })}
+                    <div class="relative flex-1 border">
+                        {(n > 1).then(|| view! {
+                            <button aria-label="Previous image" class=format!("{arrow} left-2") on:click=move |_| thumb.update(|t| *t = (*t + n - 1) % n)><Icon d=ic::LEFT cls="w-4 h-4"/></button>
+                            <button aria-label="Next image" class=format!("{arrow} right-2") on:click=move |_| thumb.update(|t| *t = (*t + 1) % n)><Icon d=ic::RIGHT cls="w-4 h-4"/></button>
+                        })}
+                        {move || match pics.get(thumb.get()) {
+                            Some(u) => view! { <img src=u.clone() alt=combo_name.clone() class="aspect-square w-full object-cover"/> }.into_any(),
+                            None => view! {
+                                <div class="grid aspect-square w-full place-items-center bg-rose-50">
+                                    <span class="text-[9rem] font-bold text-brand/60">{placeholder_letter(&combo_name)}</span>
+                                </div>
+                            }.into_any(),
+                        }}
+                    </div>
+                </div>
+                <div>
+                    <span class="inline-block bg-brand px-2 py-0.5 text-xs font-semibold text-white">{content.get("shop.labels.combo_offer")}</span>
+                    <h1 class="mt-2 text-2xl font-semibold">{c.name.clone()}</h1>
+                    <div class="mt-3 flex items-center gap-3 text-2xl font-bold">
+                        <span class="text-brand">{format!("{}.00", tk(c.price))}</span>
+                        {(c.separately_price > c.price).then(|| view! {
+                            <del class="text-lg text-gray-400">{format!("{}.00", tk(c.separately_price))}</del>
+                            <span class="bg-green-600 px-1.5 py-0.5 text-xs font-semibold text-white">{format!("Save {} ({}%)", tk(c.save()), c.save_pct())}</span>
+                        })}
+                    </div>
+                    {out.then(|| view! { <p class="mt-2 text-sm font-semibold text-red-600">{content.get("shop.labels.out_of_stock")}</p> })}
+                    <hr class="my-5"/>
+                    <h2 class="mb-2 font-semibold">"What is inside"</h2>
+                    <ul class="divide-y divide-gray-100">
+                        {c.items.iter().map(|i| view! {
+                            <li class="flex items-center justify-between gap-3 py-2 text-sm">
+                                <span>{i.name.clone()}{(!i.variant_label.is_empty()).then(|| format!(" — {}", i.variant_label))}" × "{i.qty}</span>
+                                <span class="text-gray-500">{tk(i.price * i.qty)}</span>
+                            </li>
+                        }).collect_view()}
+                        <li class="flex items-center justify-between gap-3 py-2 text-sm font-semibold">
+                            <span>"Bought separately"</span><span>{tk(c.separately_price)}</span>
+                        </li>
+                    </ul>
+                    <div class="mt-4 flex items-center gap-6">
+                        <span class="text-sm">{content.get("shop.labels.quantity")}</span>
+                        <QtyStepper value=qty.into() on_set=move |n| qty.set(n.max(1))/>
+                    </div>
+                    <div class="mt-5 grid gap-3 sm:grid-cols-2">
+                        <button class=format!("{BTN} py-3 disabled:opacity-50") disabled=out on:click={
+                            let key = key.clone();
+                            move |_| cart.add(&key, qty.get_untracked())
+                        }>
+                            <Icon d=ic::BAG cls="w-4 h-4"/>{content.get("shop.labels.add_to_cart").to_uppercase()}
+                        </button>
+                        <button class="bg-forest py-3 text-sm font-semibold text-white hover:bg-black disabled:opacity-50" disabled=out on:click=move |_| {
+                            cart.add(&key, qty.get_untracked());
+                            navigate("/checkout", Default::default());
+                        }>{content.get("shop.labels.buy_now").to_uppercase()}</button>
+                    </div>
+                </div>
+            </div>
+            {(!desc.is_empty() || !bn_desc.is_empty()).then(|| view! {
+                <div class="mt-6 bg-white p-4 md:p-8">
+                    <h2 class="relative mb-5 inline-block pb-2 font-bold after:absolute after:bottom-0 after:left-0 after:h-0.5 after:w-full after:bg-brand">"Combo Details"</h2>
+                    {(!desc.is_empty()).then(|| view! { <p class="whitespace-pre-line leading-7 text-gray-700">{desc.clone()}</p> })}
+                    {(!bn_desc.is_empty() && bn_desc != desc).then(|| view! { <p class="mt-4 whitespace-pre-line leading-7 text-gray-700">{bn_desc.clone()}</p> })}
+                </div>
+            })}
+        </section>
+    }
+}
+
+
+/// Grid of combo cards (category/combo page).
+#[component]
+fn ComboGrid(combos: Vec<Combo>) -> impl IntoView {
+    let cart = use_cart();
+    let content = use_content();
+    view! {
+        <div class="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+            {combos.into_iter().map(|c| {
+                let key = format!("combo:{}", c.id);
+                let out = c.stock <= 0;
+                view! {
+                    <div class="group relative flex flex-col border border-gray-200 bg-white p-2">
+                        {(c.save() > 0).then(|| view! {
+                            <span class="absolute right-3 top-3 z-10 bg-green-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">{format!("Save {}%", c.save_pct())}</span>
+                        })}
+                        <span class="absolute left-3 top-3 z-10 bg-brand px-1.5 py-0.5 text-[11px] font-semibold text-white">{content.get("shop.labels.combo_offer")}</span>
+                        <a href=format!("/combo/{}", c.slug)>
+                            <div class="grid aspect-square w-full place-items-center overflow-hidden bg-rose-50">
+                                {match c.image() {
+                                    Some(u) => view! { <img src=u.to_string() alt=c.name.clone() loading="lazy" class="h-full w-full object-cover"/> }.into_any(),
+                                    None => view! { <span class="text-7xl font-bold text-brand/60">{placeholder_letter(&c.name)}</span> }.into_any(),
+                                }}
+                            </div>
+                        </a>
+                        <a href=format!("/combo/{}", c.slug) class="mt-3 line-clamp-2 min-h-12 px-1 font-medium leading-6 hover:text-brand">{c.name.clone()}</a>
+                        <div class="mt-1 flex items-baseline gap-2 px-1 font-bold">
+                            <span class="text-brand">{tk(c.price)}</span>
+                            {(c.separately_price > c.price).then(|| view! { <del class="text-sm text-gray-400">{tk(c.separately_price)}</del> })}
+                        </div>
+                        <button class=format!("{BTN_OUT} mt-3 w-full disabled:opacity-50") disabled=out on:click=move |_| cart.add(&key, 1)>
+                            {if out { content.get("shop.labels.out_of_stock") } else { content.get("shop.labels.add_to_cart") }}
+                        </button>
+                    </div>
+                }
+            }).collect_view()}
+        </div>
+    }
+}
+
 #[component]
 pub fn CategoryPage() -> impl IntoView {
     let params = use_params_map();
@@ -522,12 +770,15 @@ pub fn CategoryPage() -> impl IntoView {
         let slug = params.read().get("slug").unwrap_or_default();
         let name = category_name(&catalog.cats(), &slug);
         let items = by_category(&catalog.products(), &slug);
+        let combos = if slug == "combo" { catalog.combos() } else { vec![] };
+        let total = items.len() + combos.len();
         view! {
             <Title text=format!("{name} — Amar Bazar")/>
             <Breadcrumb label=name.clone()/>
             <section class="mx-auto max-w-7xl px-4 pb-6">
-                <h1 class="mb-5 text-2xl font-bold">{name} <span class="text-base font-normal text-gray-500">" (" {items.len()} " items)"</span></h1>
-                {if items.is_empty() {
+                <h1 class="mb-5 text-2xl font-bold">{name} <span class="text-base font-normal text-gray-500">" (" {total} " items)"</span></h1>
+                {(!combos.is_empty()).then(|| view! { <ComboGrid combos=combos.clone()/> })}
+                {if items.is_empty() && combos.is_empty() {
                     view! { <p class="py-20 text-center text-gray-500">"এই ক্যাটাগরিতে এখনো কোনো পণ্য নেই।"</p> }.into_any()
                 } else {
                     view! { <ProductGrid items/> }.into_any()
@@ -541,6 +792,7 @@ pub fn CategoryPage() -> impl IntoView {
 pub fn SearchPage() -> impl IntoView {
     let query = use_query_map();
     let catalog = use_catalog();
+    let content = use_content();
     move || {
         let q = query.read().get("q").unwrap_or_default();
         let items = search(&catalog.products(), &q);
@@ -548,7 +800,7 @@ pub fn SearchPage() -> impl IntoView {
             <Breadcrumb label=format!("Search: {q}")/>
             <section class="mx-auto max-w-7xl px-4 pb-6">
                 {if items.is_empty() {
-                    view! { <p class="py-20 text-center text-gray-500">"কোনো পণ্য পাওয়া যায়নি।"</p> }.into_any()
+                    view! { <p class="py-20 text-center text-gray-500">{content.get("global.header.no_results")}</p> }.into_any()
                 } else {
                     view! { <ProductGrid items/> }.into_any()
                 }}
@@ -562,6 +814,7 @@ pub fn CheckoutPage() -> impl IntoView {
     use crate::api::orders::{place_order, CartLine, OrderInput};
     use crate::model::Shipping;
     let cart = use_cart();
+    let content = use_content();
     let name = RwSignal::new(String::new());
     let phone = RwSignal::new(String::new());
     let email = RwSignal::new(String::new());
@@ -610,8 +863,11 @@ pub fn CheckoutPage() -> impl IntoView {
             .get()
             .into_iter()
             .map(|(k, q)| {
+                if let Some(combo_id) = k.strip_prefix("combo:") {
+                    return CartLine { product_id: combo_id.to_string(), combo_id: combo_id.to_string(), quantity: q as i64, ..Default::default() };
+                }
                 let (pid, vid) = k.split_once('|').unwrap_or((&k, ""));
-                CartLine { product_id: pid.to_string(), variant_id: vid.to_string(), quantity: q as i64 }
+                CartLine { product_id: pid.to_string(), variant_id: vid.to_string(), quantity: q as i64, ..Default::default() }
             })
             .collect();
         place.dispatch(OrderInput {
@@ -630,50 +886,70 @@ pub fn CheckoutPage() -> impl IntoView {
             fallback=move || view! {
                 <div class="mx-auto max-w-xl px-4 py-20 text-center">
                     <div class="mx-auto grid h-16 w-16 place-items-center bg-green-600 text-3xl font-bold text-white">"✓"</div>
-                    <h1 class="mt-4 text-2xl font-bold">"অর্ডার সফল হয়েছে!"</h1>
+                    <h1 class="mt-4 text-2xl font-bold">{content.get("shop.labels.order_success")}</h1>
                     <p class="mt-2 text-gray-600">"অর্ডার আইডি: "<b class="font-mono">{done.get().unwrap_or_default()}</b></p>
                     <p class="mt-1 text-gray-600">"আমাদের প্রতিনিধি শীঘ্রই আপনাকে কল করে অর্ডার কনফার্ম করবেন।"</p>
                     <div class="mt-6 flex justify-center gap-3">
-                        <a href="/track-order" class=BTN_OUT>"Track Order"</a>
-                        <a href="/" class=BTN>"Continue Shopping"</a>
+                        <a href="/track-order" class=BTN_OUT>{content.get("global.header.track_order")}</a>
+                        <a href="/" class=BTN>{content.get("shop.labels.continue_shopping")}</a>
                     </div>
                 </div>
             }
         >
             <form on:submit=submit class="mx-auto grid max-w-7xl gap-6 px-4 pb-6 md:grid-cols-[3fr_2fr]">
                 <div class=" bg-white p-5 md:p-8">
-                    <h2 class="mb-5 text-lg font-bold">"অর্ডার করতে নিচের তথ্যগুলো দিন"</h2>
+                    <h2 class="mb-5 text-lg font-bold">{content.get("shop.labels.checkout_heading")}</h2>
                     <div class="grid gap-4 sm:grid-cols-2">
-                        <label class="block"><span class="mb-1 block text-sm">"আপনার নাম *"</span><input class=input bind:value=name autocomplete="name"/></label>
-                        <label class="block"><span class="mb-1 block text-sm">"মোবাইল নম্বর *"</span><input class=input bind:value=phone type="tel" inputmode="numeric" autocomplete="tel" placeholder="01XXXXXXXXX"/></label>
-                        <label class="block sm:col-span-2"><span class="mb-1 block text-sm">"সম্পূর্ণ ঠিকানা *"</span><textarea class=input rows="3" bind:value=address autocomplete="street-address"></textarea></label>
-                        <label class="block"><span class="mb-1 block text-sm">"জেলা * (ঢাকা ৳70, বাইরে ৳130)"</span><input class=input bind:value=district list="districts"/></label>
+                        <label class="block"><span class="mb-1 block text-sm">{content.get("shop.labels.name_label")}</span><input class=input bind:value=name autocomplete="name"/></label>
+                        <label class="block"><span class="mb-1 block text-sm">{content.get("shop.labels.phone_label")}</span><input class=input bind:value=phone type="tel" inputmode="numeric" autocomplete="tel" placeholder="01XXXXXXXXX"/></label>
+                        <label class="block sm:col-span-2"><span class="mb-1 block text-sm">{content.get("shop.labels.address_label")}</span><textarea class=input rows="3" bind:value=address autocomplete="street-address"></textarea></label>
+                        <label class="block"><span class="mb-1 block text-sm">{content.get("shop.labels.district_label")}</span><input class=input bind:value=district list="districts"/></label>
                         <datalist id="districts">
                             {["Dhaka", "Chattogram", "Gazipur", "Narayanganj", "Sylhet", "Rajshahi", "Khulna", "Barishal", "Rangpur", "Mymensingh", "Cumilla", "Bogura"].map(|d| view! { <option value=d></option> })}
                         </datalist>
-                        <label class="block"><span class="mb-1 block text-sm">"থানা / এলাকা"</span><input class=input bind:value=thana/></label>
-                        <label class="block"><span class="mb-1 block text-sm">"ইমেইল (ঐচ্ছিক)"</span><input class=input type="email" bind:value=email autocomplete="email"/></label>
-                        <label class="block"><span class="mb-1 block text-sm">"কুপন কোড"</span><input class=input bind:value=coupon/></label>
-                        <label class="block sm:col-span-2"><span class="mb-1 block text-sm">"নোট (ঐচ্ছিক)"</span><input class=input bind:value=notes/></label>
+                        <label class="block"><span class="mb-1 block text-sm">{content.get("shop.labels.thana_label")}</span><input class=input bind:value=thana/></label>
+                        <label class="block"><span class="mb-1 block text-sm">{content.get("shop.labels.email_label")}</span><input class=input type="email" bind:value=email autocomplete="email"/></label>
+                        <label class="block"><span class="mb-1 block text-sm">{content.get("shop.labels.coupon_label")}</span><input class=input bind:value=coupon/></label>
+                        <label class="block sm:col-span-2"><span class="mb-1 block text-sm">{content.get("shop.labels.note_label")}</span><input class=input bind:value=notes/></label>
                     </div>
                 </div>
                 <div class="h-fit bg-white p-5 md:p-8">
-                    <h2 class="mb-4 text-lg font-bold">"Order Summary"</h2>
+                    <h2 class="mb-4 text-lg font-bold">{content.get("shop.labels.order_summary")}</h2>
                     {move || cart.lines().into_iter().map(|(_, p, q)| view! {
                         <div class="flex justify-between gap-3 border-b py-2 text-sm"><span>{p.name.clone()} " × " {q}</span><b>{tk(p.price * q as i64)}</b></div>
                     }).collect_view()}
                     <div class="mt-3 space-y-1 text-sm">
-                        <div class="flex justify-between"><span>"Subtotal"</span><span>{move || tk(cart.total())}</span></div>
-                        <div class="flex justify-between"><span>"Delivery"</span><span>{move || tk(shipping())}</span></div>
-                        <Show when=move || { discount() > 0 }><div class="flex justify-between text-green-700"><span>"Discount"</span><span>"-"{move || tk(discount())}</span></div></Show>
-                        <div class="flex justify-between border-t pt-2 text-base font-bold"><span>"Total"</span><span class="text-brand">{move || tk(cart.total() + shipping() - discount())}</span></div>
+                        <div class="flex justify-between"><span>{content.get("shop.labels.subtotal")}</span><span>{move || tk(cart.total())}</span></div>
+                        <div class="flex justify-between"><span>{content.get("shop.labels.delivery")}</span><span>{move || tk(shipping())}</span></div>
+                        <Show when=move || { discount() > 0 }><div class="flex justify-between text-green-700"><span>{content.get("shop.labels.discount")}</span><span>"-"{move || tk(discount())}</span></div></Show>
+                        <div class="flex justify-between border-t pt-2 text-base font-bold"><span>{content.get("shop.labels.total")}</span><span class="text-brand">{move || tk(cart.total() + shipping() - discount())}</span></div>
                     </div>
-                    <p class="mt-3 bg-orange-50 px-3 py-2 text-sm">"Cash on Delivery"</p>
+                    <p class="mt-3 bg-orange-50 px-3 py-2 text-sm">{content.get("shop.labels.cash_on_delivery")}</p>
                     <Show when=move || !error.read().is_empty()><p class="mt-3 text-sm text-red-600" role="alert">{move || error.get()}</p></Show>
-                    <button type="submit" disabled=move || place.pending().get() class=format!("{BTN} mt-4 w-full py-3 disabled:opacity-60")>"অর্ডার কনফার্ম করুন"</button>
+                    <button type="submit" disabled=move || place.pending().get() class=format!("{BTN} mt-4 w-full py-3 disabled:opacity-60")>{content.get("shop.labels.confirm_order")}</button>
                 </div>
             </form>
         </Show>
+    }
+}
+
+/// CMS info page (/about, /faq, ...): title + markdown-ish body from
+/// `site_pages`, seeded with defaults on first load.
+#[component]
+pub fn InfoPage(slug: &'static str) -> impl IntoView {
+    let page = Resource::new(|| (), move |_| crate::api::cms::get_site_page(slug.to_string()));
+    view! {
+        {move || match page.get() {
+            None => view! { <p class="py-20 text-center text-gray-500">"…"</p> }.into_any(),
+            Some(Ok(Some(p))) => view! {
+                <Title text=format!("{} — Amar Bazar", p.title())/>
+                <section class="mx-auto max-w-3xl px-4 py-8">
+                    <h1 class="mb-4 text-3xl font-bold">{p.title().to_string()}</h1>
+                    <div class="bg-white p-5 md:p-8" inner_html=crate::content::render_markdown(p.body())></div>
+                </section>
+            }.into_any(),
+            _ => view! { <NotFound/> }.into_any(),
+        }}
     }
 }
 

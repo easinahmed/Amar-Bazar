@@ -4,10 +4,13 @@ pub mod account;
 pub mod admin;
 pub mod api;
 pub mod app;
+pub mod content;
 pub mod data;
+pub mod landing;
 pub mod model;
 pub mod pages;
 pub mod rules;
+pub mod support;
 #[cfg(feature = "ssr")]
 pub mod server;
 pub mod ui;

@@ -2,25 +2,41 @@
 //! customers and reviews. Every label is English + Bangla; the switch is kept in localStorage.
 
 mod catalog;
+mod cms;
+mod combos;
+mod conversations;
 mod courier;
 mod customers;
 mod dashboard;
+mod finance;
+mod homepage;
+mod inventory;
+mod landing;
 mod orders;
 mod print;
 mod products;
 mod reviews;
 mod settings;
+mod tasks;
 mod team;
 
 pub use catalog::{Brands, Categories};
+pub use cms::Cms;
+pub use combos::ComboDeals;
+pub use conversations::Conversations;
 pub use courier::{CourierPage, CourierPanel, FraudPanel};
 pub use customers::{CustomerDetailPage, Customers};
 pub use dashboard::Dashboard;
+pub use finance::FinancePage;
+pub use homepage::HomepageSections;
+pub use inventory::Inventory;
+pub use landing::{LandingEditor, LandingPages};
 pub use orders::{OrderDetailPage, Orders};
 pub use print::PrintOrdersPage;
 pub use products::{ProductEdit, Products};
 pub use reviews::Reviews;
 pub use settings::{PaymentSettingsPage, SettingsPage};
+pub use tasks::Tasks;
 pub use team::Team;
 
 use crate::api::auth::{login, logout, me};
@@ -107,6 +123,34 @@ pub fn ErrorLine(msg: RwSignal<String>) -> impl IntoView {
 #[component]
 pub fn Loading() -> impl IntoView {
     view! { <p class="py-10 text-center text-sm text-gray-500">{t("Loading…", "লোড হচ্ছে…")}</p> }
+}
+
+/// Stat / filter tile: big value, label, optional sub-line. Clickable when `on_click` is set;
+/// `active` draws the brand border like the orders tiles.
+#[component]
+pub fn Tile(
+    #[prop(into)] label: Signal<&'static str>,
+    #[prop(into)] value: Signal<String>,
+    #[prop(optional, into)] sub: Option<Signal<String>>,
+    #[prop(optional, into)] active: Signal<bool>,
+    #[prop(optional)] on_click: Option<Callback<()>>,
+) -> impl IntoView {
+    let cls = move || {
+        if active.get() {
+            "border-2 border-brand bg-white p-3 text-left shadow-sm"
+        } else if on_click.is_some() {
+            "border border-gray-200 bg-white p-3 text-left shadow-sm hover:border-brand"
+        } else {
+            "border border-gray-200 bg-white p-3 text-left shadow-sm"
+        }
+    };
+    view! {
+        <button class=cls disabled=on_click.is_none() on:click=move |_| if let Some(cb) = on_click { cb.run(()) }>
+            <span class="block truncate text-2xl font-bold">{move || value.get()}</span>
+            <span class="block text-xs font-semibold text-gray-600">{move || label.get()}</span>
+            {sub.map(|sub| view! { <span class="block text-[11px] text-gray-400">{move || sub.get()}</span> })}
+        </button>
+    }
 }
 
 /// Two clicks to confirm, no browser dialog.
@@ -233,8 +277,7 @@ const fn admin_item(href: &'static str, en: &'static str, bn: &'static str, icon
     NavItem { href, en, bn, icon, admin_only: true }
 }
 
-/// Grouped like the original panel. Groups with no items yet (Marketing, Content,
-/// Operations) stay declared here and appear as their modules land.
+/// Grouped like the original panel.
 pub const NAV_GROUPS: &[NavGroup] = &[
     NavGroup {
         en: "Overview",
@@ -246,31 +289,59 @@ pub const NAV_GROUPS: &[NavGroup] = &[
         bn: "বিক্রয়",
         items: &[
             item("/admin/orders", "Orders", "অর্ডার", ic::BAG),
+            item("/admin/conversations", "Conversations", "কথোপকথন", ic::CHAT),
             item("/admin/customers", "Customers", "কাস্টমার", ic::USER),
+            admin_item(
+                "/admin/finance",
+                "Finance",
+                "ফাইন্যান্স",
+                "M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6",
+            ),
         ],
     },
-    NavGroup { en: "Marketing", bn: "মার্কেটিং", items: &[] },
+    NavGroup {
+        en: "Marketing",
+        bn: "মার্কেটিং",
+        items: &[item(
+            "/admin/landing-pages",
+            "Landing Pages",
+            "ল্যান্ডিং পেজ",
+            "M4 4h16v4H4zM4 12h10v8H4zM18 12h2v8h-2z",
+        )],
+    },
     NavGroup {
         en: "Team",
         bn: "টিম",
-        items: &[admin_item(
-            "/admin/team",
-            "Team",
-            "টিম",
-            "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
-        )],
+        items: &[
+            admin_item(
+                "/admin/team",
+                "Team",
+                "টিম",
+                "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
+            ),
+            item("/admin/tasks", "Tasks", "টাস্ক", "m9 11 3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"),
+        ],
     },
     NavGroup {
         en: "Catalog",
         bn: "ক্যাটালগ",
         items: &[
             item("/admin/products", "Products", "পণ্য", "M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"),
+            item("/admin/inventory", "Inventory", "ইনভেন্টরি", "M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8M7.5 5.5l9 5"),
+            item("/admin/combo-deals", "Combo Deals", "কম্বো ডিল", "M20 12v10H4V12M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"),
             item("/admin/categories", "Categories", "ক্যাটাগরি", "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"),
             item("/admin/brands", "Brands", "ব্র্যান্ড", "M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01"),
             item("/admin/reviews", "Reviews", "রিভিউ", "M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"),
         ],
     },
-    NavGroup { en: "Content", bn: "কনটেন্ট", items: &[] },
+    NavGroup {
+        en: "Content",
+        bn: "কনটেন্ট",
+        items: &[
+            item("/admin/cms", "CMS", "সিএমএস", "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8"),
+            item("/admin/homepage-sections", "Homepage Sections", "হোমপেজ সেকশন", "M3 3h18v7H3zM3 14h18v7H3z"),
+        ],
+    },
     NavGroup {
         en: "Operations",
         bn: "অপারেশন",
@@ -421,6 +492,7 @@ fn Shell(user: PublicUser) -> impl IntoView {
                 <header class="sticky top-0 z-30 flex items-center gap-3 border-b border-gray-200 bg-white/90 px-4 py-3 backdrop-blur">
                     <span class="font-bold text-brand md:hidden">"Admin"</span>
                     <div class="ml-auto flex items-center gap-3">
+                        <Bell/>
                         <LangSwitch/>
                         <span class="hidden text-sm text-gray-600 sm:inline">{user.full_name.clone()}" · "{user.role.clone()}</span>
                         <button class=BTN_GHOST on:click=move |_| { out.dispatch(()); }>{t("Sign out", "সাইন আউট")}</button>
@@ -433,6 +505,87 @@ fn Shell(user: PublicUser) -> impl IntoView {
                     <Outlet/>
                 </main>
             </div>
+        </div>
+    }
+}
+
+/// Notification bell: unread badge + dropdown, polled every 30s (SSE comes later).
+#[component]
+fn Bell() -> impl IntoView {
+    use crate::api::notifications::{notification_mark_read, notifications_list, notifications_mark_all_read};
+    let list = Resource::new(|| (), |_| notifications_list());
+    let open = RwSignal::new(false);
+    Effect::new(move |_| {
+        set_interval(move || list.refetch(), std::time::Duration::from_secs(30));
+    });
+    let unread = move || list.get().and_then(Result::ok).map(|l| l.unread).unwrap_or(0);
+    let mark_all = move |_| {
+        leptos::task::spawn_local(async move {
+            let _ = notifications_mark_all_read().await;
+            list.refetch();
+        });
+    };
+    view! {
+        <div class="relative">
+            <button
+                class="relative grid h-9 w-9 place-items-center border border-gray-300 bg-white text-ink hover:border-brand hover:text-brand"
+                aria-label=t("Notifications", "নোটিফিকেশন")
+                on:click=move |_| {
+                    open.update(|o| *o = !*o);
+                    if open.get_untracked() {
+                        list.refetch();
+                    }
+                }
+            >
+                <Icon d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" cls="w-5 h-5"/>
+                <Show when=move || { unread() > 0 }>
+                    <span class="absolute -right-1 -top-1 min-w-5 bg-red-600 px-1 text-center text-[11px] font-bold leading-5 text-white">
+                        {move || if unread() > 99 { "99+".to_string() } else { unread().to_string() }}
+                    </span>
+                </Show>
+            </button>
+            <Show when=move || open.get()>
+                <div class="absolute right-0 top-11 z-40 w-80 max-w-[90vw] border border-gray-200 bg-white shadow-xl">
+                    <div class="flex items-center justify-between border-b border-gray-100 px-3 py-2">
+                        <span class="text-sm font-semibold">{t("Notifications", "নোটিফিকেশন")}</span>
+                        <button class="text-xs font-semibold text-brand hover:underline" on:click=mark_all>
+                            {t("Mark all read", "সব পড়া হয়েছে")}
+                        </button>
+                    </div>
+                    <div class="max-h-96 overflow-y-auto">
+                        {move || match list.get() {
+                            None => view! { <p class="px-3 py-4 text-sm text-gray-500">{t("Loading…", "লোড হচ্ছে…")}</p> }.into_any(),
+                            Some(Err(e)) => view! { <p class="px-3 py-4 text-sm text-red-600">{err_text(&e)}</p> }.into_any(),
+                            Some(Ok(l)) if l.items.is_empty() => view! {
+                                <p class="px-3 py-4 text-sm text-gray-500">{t("Nothing yet.", "এখনো কিছু নেই।")}</p>
+                            }.into_any(),
+                            Some(Ok(l)) => l.items.into_iter().map(|n| {
+                                let id = n.id.clone();
+                                view! {
+                                    <a
+                                        href=n.link.clone()
+                                        class=if n.read { "block border-b border-gray-50 px-3 py-2 hover:bg-gray-50" } else { "block border-b border-gray-50 bg-brand/5 px-3 py-2 hover:bg-brand/10" }
+                                        on:click=move |_| {
+                                            open.set(false);
+                                            let id = id.clone();
+                                            leptos::task::spawn_local(async move {
+                                                let _ = notification_mark_read(id).await;
+                                                list.refetch();
+                                            });
+                                        }
+                                    >
+                                        <span class="flex items-baseline justify-between gap-2">
+                                            <span class="text-sm font-semibold">{n.title.clone()}</span>
+                                            <span class="shrink-0 text-[11px] text-gray-400">{date_time(n.created_at)}</span>
+                                        </span>
+                                        <span class="block truncate text-xs text-gray-600">{n.body.clone()}</span>
+                                    </a>
+                                }
+                            }).collect_view().into_any(),
+                        }}
+                    </div>
+                </div>
+            </Show>
         </div>
     }
 }

@@ -5,6 +5,7 @@ use crate::model::{Brand, Category};
 #[component]
 pub fn Categories() -> impl IntoView {
     let list = Resource::new(|| (), |_| admin_categories());
+    let search = RwSignal::new(String::new());
     let editing = RwSignal::new(None::<Category>);
     let error = RwSignal::new(String::new());
     let save = Action::new(|c: &Category| save_category(c.clone()));
@@ -30,10 +31,27 @@ pub fn Categories() -> impl IntoView {
             </div>
             <ErrorLine msg=error/>
             {move || editing.get().map(|c| view! { <CategoryForm c save=Callback::new(move |c| { error.set(String::new()); save.dispatch(c); }) cancel=Callback::new(move |_| editing.set(None))/> })}
+            <input class=format!("{INPUT} max-w-sm") placeholder=t("Search categories", "ক্যাটাগরি খুঁজুন") bind:value=search/>
             <Transition fallback=Loading>
                 {move || list.get().map(|r| match r {
                     Err(e) => view! { <p class="text-red-600">{err_text(&e)}</p> }.into_any(),
-                    Ok(items) => view! {
+                    Ok(all) => {
+                        let total = all.len();
+                        let visible = all.iter().filter(|c| c.is_active).count();
+                        let in_menu = all.iter().filter(|c| c.show_in_nav).count();
+                        let products: i64 = all.iter().map(|c| c.product_count).sum();
+                        let q = search.get().to_lowercase();
+                        let items: Vec<Category> = all.into_iter()
+                            .filter(|c| q.is_empty() || format!("{} {} {}", c.name, c.slug, c.subcategories.join(" ")).to_lowercase().contains(&q))
+                            .collect();
+                        view! {
+                        <div class="space-y-4">
+                        <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                            <Tile label=Signal::derive(t("Categories", "ক্যাটাগরি")) value=Signal::derive(move || total.to_string())/>
+                            <Tile label=Signal::derive(t("Visible", "দৃশ্যমান")) value=Signal::derive(move || visible.to_string())/>
+                            <Tile label=Signal::derive(t("In menu", "মেনুতে")) value=Signal::derive(move || in_menu.to_string())/>
+                            <Tile label=Signal::derive(t("Products covered", "মোট পণ্য")) value=Signal::derive(move || products.to_string())/>
+                        </div>
                         <div class=format!("{CARD} overflow-x-auto p-0")>
                             <table class="min-w-full text-sm">
                                 <thead class="bg-gray-50"><tr>
@@ -41,6 +59,7 @@ pub fn Categories() -> impl IntoView {
                                     <th class=TH>{t("Subcategories", "সাব-ক্যাটাগরি")}</th>
                                     <th class=TH>{t("Products", "পণ্য")}</th>
                                     <th class=TH>{t("In menu", "মেনুতে")}</th>
+                                    <th class=TH>{t("Navbar section", "নেভবার সেকশন")}</th>
                                     <th class=TH>{t("Visible", "দৃশ্যমান")}</th>
                                     <th class=TH></th>
                                 </tr></thead>
@@ -57,6 +76,7 @@ pub fn Categories() -> impl IntoView {
                                                 <td class=format!("{TD} text-xs text-gray-600")>{c.subcategories.join(", ")}</td>
                                                 <td class=TD>{c.product_count}</td>
                                                 <td class=TD>{if c.show_in_nav { "✓" } else { "—" }}</td>
+                                                <td class=TD>{match c.navbar_section.as_str() { "featured" => "Featured", "combos" => "Combos", _ => "—" }}</td>
                                                 <td class=TD>{if c.is_active { "✓" } else { "—" }}</td>
                                                 <td class=format!("{TD} whitespace-nowrap")>
                                                     <button class="mr-2 text-xs font-semibold text-brand" on:click=move |_| { error.set(String::new()); editing.set(Some(edit.clone())) }>{t("Edit", "এডিট")}</button>
@@ -68,7 +88,9 @@ pub fn Categories() -> impl IntoView {
                                 </tbody>
                             </table>
                         </div>
-                    }.into_any(),
+                        </div>
+                        }.into_any()
+                    }
                 })}
             </Transition>
         </div>
@@ -94,7 +116,19 @@ fn CategoryForm(c: Category, save: Callback<Category>, cancel: Callback<()>) -> 
     view! {
         <form on:submit=submit class=format!("{CARD} grid gap-3 sm:grid-cols-2")>
             {text("Name / নাম", |c| c.name.clone(), |c, v| c.name = v)}
-            {text("Slug (auto if empty)", |c| c.slug.clone(), |c, v| c.slug = v)}
+            <div>
+                {text("Slug (auto if empty)", |c| c.slug.clone(), |c, v| c.slug = v)}
+                <p class="mt-1 text-xs text-gray-500">{t("Renaming keeps the slug unless you edit it.", "নাম বদলালে স্লাগ একই থাকবে, নিজে না বদলালে।")}</p>
+            </div>
+            <div>
+                <label class=LABEL>{t("Navbar section", "নেভবার সেকশন")}</label>
+                <select class=INPUT prop:value=move || cat.read().navbar_section.clone()
+                    on:change=move |ev| cat.update(|c| c.navbar_section = event_target_value(&ev))>
+                    <option value="none">{t("None", "কোনোটিই নয়")}</option>
+                    <option value="featured">{t("Featured (pulled forward, highlighted)", "ফিচার্ড (আগে, হাইলাইট)")}</option>
+                    <option value="combos">{t("Combos (next to Combos link)", "কম্বো (কম্বো লিংকের পাশে)")}</option>
+                </select>
+            </div>
             <div>
                 <label class=LABEL>{t("Sort order", "ক্রম")}</label>
                 <input class=INPUT inputmode="numeric" prop:value=move || cat.read().sort.to_string() on:input=move |ev| cat.update(|c| c.sort = event_target_value(&ev).trim().parse().unwrap_or(0))/>
@@ -124,6 +158,7 @@ fn CategoryForm(c: Category, save: Callback<Category>, cancel: Callback<()>) -> 
 #[component]
 pub fn Brands() -> impl IntoView {
     let list = Resource::new(|| (), |_| admin_brands());
+    let search = RwSignal::new(String::new());
     let editing = RwSignal::new(None::<Brand>);
     let error = RwSignal::new(String::new());
     let save = Action::new(|b: &Brand| save_brand(b.clone()));
@@ -155,6 +190,9 @@ pub fn Brands() -> impl IntoView {
                         <div>
                             <label class=LABEL>"Name / নাম"</label>
                             <input class=INPUT required prop:value=move || brand.read().name.clone() on:input=move |ev| brand.update(|b| b.name = event_target_value(&ev))/>
+                            <label class=format!("{LABEL} mt-3")>"Slug (auto if empty)"</label>
+                            <input class=INPUT prop:value=move || brand.read().slug.clone() on:input=move |ev| brand.update(|b| b.slug = event_target_value(&ev))/>
+                            <p class="mt-1 text-xs text-gray-500">{t("Renaming keeps the slug unless you edit it.", "নাম বদলালে স্লাগ একই থাকবে, নিজে না বদলালে।")}</p>
                             <label class="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" prop:checked=move || brand.read().is_active on:change=move |ev| brand.update(|b| b.is_active = event_target_checked(&ev))/>{t("Visible", "দৃশ্যমান")}</label>
                         </div>
                         <div>
@@ -170,10 +208,27 @@ pub fn Brands() -> impl IntoView {
                     </form>
                 }
             })}
+            <input class=format!("{INPUT} max-w-sm") placeholder=t("Search brands", "ব্র্যান্ড খুঁজুন") bind:value=search/>
             <Transition fallback=Loading>
                 {move || list.get().map(|r| match r {
                     Err(e) => view! { <p class="text-red-600">{err_text(&e)}</p> }.into_any(),
-                    Ok(items) => view! {
+                    Ok(all) => {
+                        let total = all.len();
+                        let visible = all.iter().filter(|b| b.is_active).count();
+                        let with_logo = all.iter().filter(|b| !b.image.is_empty()).count();
+                        let products: i64 = all.iter().map(|b| b.product_count).sum();
+                        let q = search.get().to_lowercase();
+                        let items: Vec<Brand> = all.into_iter()
+                            .filter(|b| q.is_empty() || format!("{} {}", b.name, b.slug).to_lowercase().contains(&q))
+                            .collect();
+                        view! {
+                        <div class="space-y-4">
+                        <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                            <Tile label=Signal::derive(t("Brands", "ব্র্যান্ড")) value=Signal::derive(move || total.to_string())/>
+                            <Tile label=Signal::derive(t("Visible", "দৃশ্যমান")) value=Signal::derive(move || visible.to_string())/>
+                            <Tile label=Signal::derive(t("With logo", "লোগোসহ")) value=Signal::derive(move || with_logo.to_string())/>
+                            <Tile label=Signal::derive(t("Products covered", "মোট পণ্য")) value=Signal::derive(move || products.to_string())/>
+                        </div>
                         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                             {items.into_iter().map(|b| {
                                 let edit = b.clone();
@@ -193,7 +248,9 @@ pub fn Brands() -> impl IntoView {
                                 }
                             }).collect_view()}
                         </div>
-                    }.into_any(),
+                        </div>
+                        }.into_any()
+                    }
                 })}
             </Transition>
         </div>

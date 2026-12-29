@@ -100,6 +100,7 @@ pub fn Team() -> impl IntoView {
                                     <th class=TH>{t("Person", "ব্যক্তি")}</th>
                                     <th class=TH>{t("Role", "রোল")}</th>
                                     <th class=TH>{t("Status", "অবস্থা")}</th>
+                                    <th class=TH>{t("Open tasks", "খোলা টাস্ক")}</th>
                                     <th class=TH>{t("Joined", "যোগদান")}</th>
                                     <th class=TH>{t("Actions", "অ্যাকশন")}</th>
                                 </tr></thead>
@@ -121,6 +122,13 @@ pub fn Team() -> impl IntoView {
                                                         view! { <span class="bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-800">{t("Active", "সক্রিয়")}</span> }.into_any()
                                                     } else {
                                                         view! { <span class="bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">{t("Removed", "সরানো হয়েছে")}</span> }.into_any()
+                                                    }}
+                                                </td>
+                                                <td class=TD>
+                                                    {if u.open_tasks > 0 {
+                                                        view! { <a href="/admin/tasks" class="bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">{u.open_tasks}</a> }.into_any()
+                                                    } else {
+                                                        view! { <span class="text-xs text-gray-400">"0"</span> }.into_any()
                                                     }}
                                                 </td>
                                                 <td class=format!("{TD} text-xs text-gray-500")>{date_time(u.created_at)}</td>

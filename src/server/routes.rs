@@ -1,11 +1,13 @@
 //! Plain HTTP routes that server functions do not fit: multipart image upload and CSV download.
 
 use super::auth::user_from_headers;
-use super::db::{col, find_vec, ORDERS};
+use super::db::{col, find_vec, FINANCE_ENTRIES, ORDERS};
+use crate::api::finance::EntryQuery;
 use crate::api::orders::OrderQuery;
-use crate::model::Order;
+use crate::model::{FinanceEntry, Order};
 use crate::rules;
-use axum::extract::{Multipart, Query};
+use axum::extract::{Form, Multipart, Query};
+use std::collections::HashMap;
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -22,11 +24,11 @@ fn fail(code: StatusCode, msg: &str) -> Response {
     (code, Json(serde_json::json!({ "message": msg }))).into_response()
 }
 
-/// POST /api/upload?folder=products|categories|brands|reviews, multipart field "file".
+/// POST /api/upload?folder=products|categories|brands|reviews|combos|cms|heroes|landing, multipart field "file".
 /// Staff may upload anywhere; a signed-in customer only review photos.
 pub async fn upload(headers: HeaderMap, Query(to): Query<UploadTo>, mut form: Multipart) -> Response {
     let Some(user) = user_from_headers(&headers).await else { return fail(StatusCode::UNAUTHORIZED, "Please sign in") };
-    if !matches!(to.folder.as_str(), "products" | "categories" | "brands" | "reviews") {
+    if !matches!(to.folder.as_str(), "products" | "categories" | "brands" | "reviews" | "combos" | "cms" | "heroes" | "landing") {
         return fail(StatusCode::BAD_REQUEST, "Unknown upload folder");
     }
     if to.folder != "reviews" && !user.is_staff() {
@@ -79,4 +81,86 @@ pub async fn export_csv(headers: HeaderMap, Query(q): Query<OrderQuery>) -> Resp
         body,
     )
         .into_response()
+}
+
+/// GET /api/finance/entries.csv with the transaction list's filters. Admin only,
+/// like every finance surface (moderators never see the books).
+pub async fn export_finance_csv(headers: HeaderMap, Query(q): Query<EntryQuery>) -> Response {
+    match user_from_headers(&headers).await {
+        Some(u) if u.role == "admin" => {}
+        _ => return fail(StatusCode::FORBIDDEN, "Only an admin can do this"),
+    }
+    let filter = super::finance::entry_filter(&q);
+    let entries = match find_vec(
+        &col::<FinanceEntry>(FINANCE_ENTRIES),
+        filter,
+        Some(bson::doc! { "date_ms": -1, "created_at": -1, "_id": -1 }),
+        None,
+    )
+    .await
+    {
+        Ok(e) => e,
+        Err(e) => return fail(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+    };
+    let names = super::finance::account_names().await;
+    let name_of = |id: &str| names.get(id).cloned().unwrap_or_else(|| id.to_string());
+    let mut body = String::from("\u{FEFF}");
+    body += &rules::csv_line(
+        &["Date (Dhaka)", "Type", "Category", "Account", "To account", "Amount (taka)", "Note", "Source", "Order", "Kind", "Voided", "By"]
+            .map(String::from),
+    );
+    for e in &entries {
+        body += &rules::csv_line(&vec![
+            rules::dhaka_datetime(e.date_ms),
+            e.entry_type.clone(),
+            e.category.clone(),
+            name_of(&e.account_id),
+            name_of(&e.to_account_id),
+            e.amount.to_string(),
+            e.note.clone(),
+            e.source.clone(),
+            e.order_id.clone(),
+            e.kind.clone(),
+            if e.voided { "yes".into() } else { String::new() },
+            e.actor.name.clone(),
+        ]);
+    }
+    let day = rules::dhaka_date(super::db::now_ms());
+    (
+        [
+            (header::CONTENT_TYPE, "text/csv; charset=utf-8".to_string()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"finance-entries-{day}.csv\"")),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+/// Gateway callbacks (Phase 9). Each verifies server-side in `server::payments`,
+/// settles the payment/order, then sends the shopper to /payment/result.
+pub async fn bkash_callback(Query(params): Query<HashMap<String, String>>) -> Response {
+    axum::response::Redirect::to(&super::payments::bkash_callback(&params).await).into_response()
+}
+
+pub async fn nagad_callback(Query(params): Query<HashMap<String, String>>) -> Response {
+    axum::response::Redirect::to(&super::payments::nagad_callback(&params).await).into_response()
+}
+
+pub async fn ssl_ipn(Form(params): Form<HashMap<String, String>>) -> Response {
+    // Server-to-server: settle, then answer plain 200 (no redirect to follow).
+    let _ = super::payments::ssl_callback("ipn", &params).await;
+    (StatusCode::OK, "OK").into_response()
+}
+
+pub async fn ssl_success(Form(params): Form<HashMap<String, String>>) -> Response {
+    axum::response::Redirect::to(&super::payments::ssl_callback("success", &params).await).into_response()
+}
+
+pub async fn ssl_fail(Form(params): Form<HashMap<String, String>>) -> Response {
+    axum::response::Redirect::to(&super::payments::ssl_callback("fail", &params).await).into_response()
+}
+
+pub async fn ssl_cancel(Form(params): Form<HashMap<String, String>>) -> Response {
+    axum::response::Redirect::to(&super::payments::ssl_callback("cancel", &params).await).into_response()
 }

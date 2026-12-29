@@ -18,6 +18,8 @@ pub struct StaffRow {
     pub removed_at: i64,
     /// True for the signed-in admin, whose own access cannot be changed here.
     pub is_self: bool,
+    /// Tasks assigned to them that are not done yet.
+    pub open_tasks: i64,
 }
 
 pub const STAFF_ROLES: [&str; 2] = ["admin", "moderator"];
@@ -33,6 +35,7 @@ fn row(u: &crate::server::auth::UserDoc, me_id: &str) -> StaffRow {
         created_at: u.created_at,
         removed_at: u.removed_at,
         is_self: u.id == me_id,
+        open_tasks: 0,
     }
 }
 
@@ -84,7 +87,11 @@ pub async fn staff_list() -> Result<Vec<StaffRow>, ServerFnError> {
     )
     .await
     .map_err(super::db_err)?;
-    Ok(staff.iter().map(|u| row(u, &me.id)).collect())
+    let open = crate::server::tasks::open_counts().await;
+    Ok(staff
+        .iter()
+        .map(|u| StaffRow { open_tasks: open.get(&u.id).copied().unwrap_or(0), ..row(u, &me.id) })
+        .collect())
 }
 
 /// Adds a panel user with a temporary password the admin hands over.

@@ -1,34 +1,85 @@
 use super::*;
 use crate::api::reviews::*;
 
-const TABS: [(&str, &str, &str); 4] = [("pending", "Pending", "অপেক্ষমাণ"), ("approved", "Approved", "অনুমোদিত"), ("rejected", "Rejected", "বাতিল"), ("", "All", "সব")];
+const TILES: [(&str, &str, &str); 4] = [
+    ("", "All", "সব"),
+    ("pending", "Pending", "অপেক্ষমাণ"),
+    ("approved", "Approved", "অনুমোদিত"),
+    ("rejected", "Rejected", "বাতিল"),
+];
 
 #[component]
 pub fn Reviews() -> impl IntoView {
     let tab = RwSignal::new("pending".to_string());
-    let list = Resource::new(move || tab.get(), admin_reviews);
+    let search = RwSignal::new(String::new());
+    let q = RwSignal::new(String::new());
+    let stars = RwSignal::new(0i64);
+    let list = Resource::new(move || (tab.get(), q.get(), stars.get()), |(s, q, st)| admin_reviews(s, q, st));
+    let summary = Resource::new(|| (), |_| review_summary());
     let error = RwSignal::new(String::new());
     let set = Action::new(|(id, s): &(String, String)| set_review_status(id.clone(), s.clone()));
     let del = Action::new(|id: &String| delete_review(id.clone()));
     Effect::new(move |_| match set.value().get().or_else(|| del.value().get()) {
-        Some(Ok(_)) => list.refetch(),
+        Some(Ok(_)) => {
+            list.refetch();
+            summary.refetch();
+        }
         Some(Err(e)) => error.set(err_text(&e)),
         None => {}
     });
     let l = expect_context::<Lang>().0;
+    let stats = move || summary.get().and_then(Result::ok);
     view! {
         <div class="space-y-4">
             <h1 class="text-2xl font-bold">{t("Reviews", "রিভিউ")}</h1>
-            <div class="flex gap-1 border-b border-gray-200">
-                {TABS.iter().map(|(k, en, bn)| {
-                    let (k, en, bn) = (*k, *en, *bn);
-                    view! {
-                        <button
-                            class=move || if tab.get() == k { "border-b-2 border-brand px-3 py-2 text-sm font-semibold text-brand" } else { "border-b-2 border-transparent px-3 py-2 text-sm text-gray-600" }
-                            on:click=move |_| tab.set(k.to_string())
-                        >{move || if l.get() { bn } else { en }}</button>
-                    }
-                }).collect_view()}
+            <Transition fallback=|| ()>
+                <div class="grid gap-3 lg:grid-cols-[2fr_1fr]">
+                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                        {TILES.iter().map(|(k, en, bn)| {
+                            let (k, en, bn) = (*k, *en, *bn);
+                            view! {
+                                <Tile label=Signal::derive(move || if l.get() { bn } else { en })
+                                    value=Signal::derive(move || stats().map(|s| match k {
+                                        "pending" => s.pending,
+                                        "approved" => s.approved,
+                                        "rejected" => s.rejected,
+                                        _ => s.all,
+                                    }.to_string()).unwrap_or_else(|| "—".into()))
+                                    active=Signal::derive(move || tab.get() == k)
+                                    on_click=Callback::new(move |_| tab.set(k.to_string()))/>
+                            }
+                        }).collect_view()}
+                        <Tile label=Signal::derive(t("Average rating", "গড় রেটিং"))
+                            value=Signal::derive(move || stats().map(|s| format!("{:.1} ★", s.average)).unwrap_or_else(|| "—".into()))/>
+                    </div>
+                    <div class=format!("{CARD} space-y-1.5")>
+                        {move || {
+                            let s = stats().unwrap_or_default();
+                            (0..5).map(|i| {
+                                let n = s.distribution[i];
+                                let pct = if s.all == 0 { 0 } else { n * 100 / s.all };
+                                view! {
+                                    <div class="flex items-center gap-2 text-xs">
+                                        <span class="w-8 shrink-0 font-semibold">{5 - i}" ★"</span>
+                                        <div class="h-2 flex-1 bg-gray-200">
+                                            <div class="h-full bg-brand" style=format!("width:{pct}%")></div>
+                                        </div>
+                                        <span class="w-14 shrink-0 text-right text-gray-500">{n}" ("{pct}"%)"</span>
+                                    </div>
+                                }
+                            }).collect_view()
+                        }}
+                    </div>
+                </div>
+            </Transition>
+            <div class="flex flex-wrap items-center gap-3">
+                <input class=format!("{INPUT} max-w-sm") placeholder=t("Search reviewer, product, comment — Enter", "রিভিউয়ার, পণ্য, মন্তব্য — Enter")
+                    bind:value=search on:keydown=move |ev| if ev.key() == "Enter" { q.set(search.get_untracked()) }/>
+                <select class=format!("{INPUT} w-40") prop:value=move || stars.get().to_string()
+                    on:change=move |ev| stars.set(event_target_value(&ev).parse().unwrap_or(0))>
+                    <option value="0">{t("All stars", "সব স্টার")}</option>
+                    {(1..=5).rev().map(|n| view! { <option value=n.to_string()>{n}" ★"</option> }).collect_view()}
+                </select>
             </div>
             <ErrorLine msg=error/>
             <Transition fallback=Loading>

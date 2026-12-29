@@ -182,6 +182,13 @@ pub async fn save_product(input: ProductInput) -> Result<Product, ServerFnError>
     if !all_images.into_iter().all(|u| is_allowed_image_url(u)) {
         return Err(super::err("Product images must be Cloudinary uploads"));
     }
+    // Renaming keeps the address: a cleared slug on an existing product means "keep it",
+    // not "regenerate from the new name".
+    if !p.id.is_empty() && p.slug.trim().is_empty() {
+        if let Some(current) = col::<Product>(PRODUCTS).find_one(bson::doc! { "_id": &p.id }).await.map_err(super::db_err)? {
+            p.slug = current.slug;
+        }
+    }
     crate::rules::normalize_product(&mut p).map_err(super::err)?;
     check_category(&p).await?;
     for v in &mut p.variants {
@@ -264,13 +271,48 @@ pub async fn delete_product(id: String) -> Result<(), ServerFnError> {
     Ok(())
 }
 
+/// Copy a product as a hidden draft: new id/address, fresh variant ids, zero stock and
+/// no reviews, so the copy never double-counts inventory before staff review it.
+#[server(input = Json)]
+pub async fn duplicate_product(id: String) -> Result<Product, ServerFnError> {
+    use crate::server::db::*;
+    crate::server::auth::require_staff().await?;
+    let products = col::<Product>(PRODUCTS);
+    let mut p = products.find_one(bson::doc! { "_id": &id }).await.map_err(super::db_err)?.ok_or_else(|| super::err("Product not found"))?;
+    let now = now_ms();
+    p.id = new_id();
+    p.name = format!("{} (copy)", p.name);
+    p.slug = unique_slug(&format!("{}-copy", p.slug), &p.id).await?;
+    p.stock = 0;
+    for v in &mut p.variants {
+        v.id = new_id();
+        v.stock = 0;
+    }
+    p.is_active = false;
+    p.rating = 0.0;
+    p.reviews = 0;
+    p.created_at = now;
+    p.updated_at = now;
+    products.insert_one(&p).await.map_err(super::db_err)?;
+    Ok(p)
+}
+
 /// Inventory: +/- stock on a product or one of its variants, never below 0.
+/// Every applied change is logged to stock_movements.
 #[server(input = Json)]
 pub async fn adjust_stock(id: String, variant_id: String, delta: i64) -> Result<Product, ServerFnError> {
     use crate::server::db::*;
     use bson::doc;
-    crate::server::auth::require_staff().await?;
+    let me = crate::server::auth::require_staff().await?;
     let products = col::<Product>(PRODUCTS);
+    let before = products.find_one(doc! { "_id": &id }).await.map_err(super::db_err)?;
+    let stock_of = |p: &Product| {
+        if variant_id.is_empty() {
+            p.stock
+        } else {
+            p.variants.iter().find(|v| v.id == variant_id).map(|v| v.stock).unwrap_or(0)
+        }
+    };
     let stages = if variant_id.is_empty() {
         vec![doc! { "$set": { "stock": { "$cond": [
             { "$gt": [{ "$size": { "$ifNull": ["$variants", []] } }, 0] },
@@ -292,7 +334,35 @@ pub async fn adjust_stock(id: String, variant_id: String, delta: i64) -> Result<
     if r.matched_count == 0 {
         return Err(super::err("Product or combination not found"));
     }
-    products.find_one(doc! { "_id": &id }).await.map_err(super::db_err)?.ok_or_else(|| super::err("Product not found"))
+    let after = products.find_one(doc! { "_id": &id }).await.map_err(super::db_err)?.ok_or_else(|| super::err("Product not found"))?;
+    if let Some(before) = &before {
+        let label = before.variants.iter().find(|v| v.id == variant_id).map(|v| v.label.clone()).unwrap_or_default();
+        let applied = stock_of(&after) - stock_of(before);
+        let actor = crate::server::orders::actor(&me);
+        crate::server::inventory::log_movement(
+            &id,
+            &after.name,
+            &variant_id,
+            &label,
+            applied,
+            stock_of(&after),
+            "Quick adjustment",
+            &actor,
+        )
+        .await;
+        if applied > 0 {
+            // Finance auto-booking (stock purchase expense); best-effort, never blocks stock.
+            let unit_cost = before
+                .variants
+                .iter()
+                .find(|v| v.id == variant_id)
+                .map(|v| if v.cost_price > 0 { v.cost_price } else { before.cost_price })
+                .unwrap_or(before.cost_price)
+                .max(0);
+            crate::server::finance::on_stock_increase(&after.name, &label, applied, unit_cost, &actor).await;
+        }
+    }
+    Ok(after)
 }
 
 /// Placement switches (featured, best seller, combo deal, visible...).
@@ -350,7 +420,18 @@ pub async fn save_category(category: Category) -> Result<Category, ServerFnError
     if c.name.is_empty() {
         return Err(super::err("Category name is required"));
     }
-    c.slug = slugify(if c.slug.trim().is_empty() { &c.name } else { &c.slug });
+    if !matches!(c.navbar_section.as_str(), "" | "none" | "featured" | "combos") {
+        return Err(super::err("Navbar section must be none, featured or combos"));
+    }
+    if c.navbar_section.is_empty() {
+        c.navbar_section = "none".into();
+    }
+    // Slug-stable rename: only an explicitly edited slug changes the address. A cleared
+    // slug on an existing category keeps the old one (filled in below once it is loaded).
+    let slug_cleared = c.slug.trim().is_empty();
+    if !slug_cleared {
+        c.slug = slugify(&c.slug);
+    }
     c.subcategories = normalize_names(&c.subcategories);
     c.product_count = 0;
     if !c.image.is_empty() && !crate::server::cloudinary::is_allowed_image_url(&c.image) {
@@ -358,6 +439,13 @@ pub async fn save_category(category: Category) -> Result<Category, ServerFnError
     }
     let cats = col::<Category>(CATEGORIES);
     let products = col::<Product>(PRODUCTS);
+    if slug_cleared {
+        c.slug = if c.id.is_empty() {
+            slugify(&c.name)
+        } else {
+            cats.find_one(doc! { "_id": &c.id }).await.map_err(super::db_err)?.map(|old| old.slug).unwrap_or_else(|| slugify(&c.name))
+        };
+    }
     if cats.find_one(doc! { "slug": &c.slug, "_id": { "$ne": &c.id } }).await.map_err(super::db_err)?.is_some() {
         return Err(super::err("Another category already uses this address (slug)"));
     }
@@ -436,13 +524,29 @@ pub async fn save_brand(brand: Brand) -> Result<Brand, ServerFnError> {
     if b.name.is_empty() {
         return Err(super::err("Brand name is required"));
     }
-    b.slug = slugify(&b.name);
+    // Slug-stable rename: an explicitly edited slug wins; a cleared slug keeps the old
+    // address on edit and derives from the name only for a new brand.
+    let slug_cleared = b.slug.trim().is_empty();
+    if !slug_cleared {
+        b.slug = slugify(&b.slug);
+    }
     b.product_count = 0;
     if !b.image.is_empty() && !crate::server::cloudinary::is_allowed_image_url(&b.image) {
         return Err(super::err("Brand logo must be a Cloudinary upload"));
     }
     let brands = col::<Brand>(BRANDS);
+    if slug_cleared {
+        b.slug = if b.id.is_empty() {
+            slugify(&b.name)
+        } else {
+            brands.find_one(doc! { "_id": &b.id }).await.map_err(super::db_err)?.map(|old| old.slug).unwrap_or_else(|| slugify(&b.name))
+        };
+    }
     if brands.find_one(doc! { "slug": &b.slug, "_id": { "$ne": &b.id } }).await.map_err(super::db_err)?.is_some() {
+        return Err(super::err("Another brand already uses this address (slug)"));
+    }
+    // Products carry the brand by name, so names stay unique even though slugs are stable.
+    if brands.find_one(doc! { "name": ci_exact(&b.name), "_id": { "$ne": &b.id } }).await.map_err(super::db_err)?.is_some() {
         return Err(super::err("A brand with this name already exists"));
     }
     if b.id.is_empty() {

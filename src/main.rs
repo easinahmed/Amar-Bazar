@@ -13,6 +13,8 @@ async fn main() {
     let _ = dotenvy::dotenv();
     server::db::connect().await.expect("MongoDB connection failed (set MONGODB_URI)");
     server::seed::run().await.expect("seeding failed");
+    // Expire unpaid online orders (cancel + stock release) every minute.
+    server::payments::spawn_sweep();
 
     let conf = get_configuration(None).unwrap();
     let addr = conf.leptos_options.site_addr;
@@ -22,6 +24,13 @@ async fn main() {
     let app = Router::new()
         .route("/api/upload", post(server::routes::upload).layer(DefaultBodyLimit::max(11 * 1024 * 1024)))
         .route("/api/orders/export.csv", get(server::routes::export_csv))
+        .route("/api/finance/entries.csv", get(server::routes::export_finance_csv))
+        .route("/api/payments/bkash/callback", get(server::routes::bkash_callback))
+        .route("/api/payments/nagad/callback", get(server::routes::nagad_callback))
+        .route("/api/payments/sslcommerz/ipn", post(server::routes::ssl_ipn))
+        .route("/api/payments/sslcommerz/success", post(server::routes::ssl_success))
+        .route("/api/payments/sslcommerz/fail", post(server::routes::ssl_fail))
+        .route("/api/payments/sslcommerz/cancel", post(server::routes::ssl_cancel))
         .leptos_routes(&leptos_options, routes, {
             let leptos_options = leptos_options.clone();
             move || shell(leptos_options.clone())

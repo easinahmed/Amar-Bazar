@@ -1,6 +1,6 @@
 //! The single path for saving an order and changing its status, plus the admin list filters.
 
-use super::db::{col, find_vec, new_id, now_ms, regex_escape, ORDERS, PRODUCTS};
+use super::db::{col, find_vec, new_id, now_ms, regex_escape, COMBOS, ORDERS, PRODUCTS};
 use super::stock;
 use crate::api::orders::{OrderInput, OrderQuery};
 use crate::model::*;
@@ -48,7 +48,7 @@ pub async fn change_status(order: &mut Order, next: &str, by: Actor, reason: &st
     if next == "Cancelled" && !note.is_empty() {
         order.cancel_reason = note.clone();
     }
-    order.status_history.push(StatusEvent { status: next.to_string(), at: now_ms(), by, reason: note });
+    order.status_history.push(StatusEvent { status: next.to_string(), at: now_ms(), by: by.clone(), reason: note });
     if let Err(e) = save(order).await {
         if reserved_here {
             let _ = stock::release_order(order).await;
@@ -59,6 +59,10 @@ pub async fn change_status(order: &mut Order, next: &str, by: Actor, reason: &st
         if let Err(e) = stock::release_order(order).await {
             eprintln!("Stock release failed for cancelled order {}: {e}", order.order_id);
         }
+    }
+    if next == "Delivered" && prev != "Delivered" {
+        // Finance auto-booking (sale income + COGS); best-effort, never blocks delivery.
+        super::finance::on_order_delivered(order, &by).await;
     }
     Ok(true)
 }
@@ -178,6 +182,10 @@ pub struct CreateOpts {
     pub staff_note: String,
     /// Who created it, for the status history (panel orders).
     pub by: Actor,
+    /// "" (storefront) | "landing:<slug>".
+    pub source: String,
+    pub campaign: String,
+    pub ad: String,
 }
 
 /// The one order-creation path: storefront checkout and the panel's manual order both land
@@ -194,13 +202,36 @@ pub async fn create_order(input: &OrderInput, customer_id: &str, opts: &CreateOp
     if input.items.iter().any(|i| i.quantity < 1 || i.quantity > rules::MAX_ITEM_QUANTITY) {
         return Err(format!("Quantity must be between 1 and {}", rules::MAX_ITEM_QUANTITY));
     }
-    let ids: Vec<String> = input.items.iter().map(|i| i.product_id.clone()).collect();
+    let ids: Vec<String> = input.items.iter().filter(|i| i.combo_id.is_empty()).map(|i| i.product_id.clone()).collect();
     let products = find_vec(&col::<Product>(PRODUCTS), doc! { "_id": { "$in": &ids }, "is_active": true }, None, None)
         .await
         .map_err(|e| e.to_string())?;
     let by_id: HashMap<&str, &Product> = products.iter().map(|p| (p.id.as_str(), p)).collect();
+    let combo_ids: Vec<String> = input.items.iter().filter(|i| !i.combo_id.is_empty()).map(|i| i.combo_id.clone()).collect();
+    let mut combos = find_vec(&col::<Combo>(COMBOS), doc! { "_id": { "$in": &combo_ids }, "is_active": true }, None, None)
+        .await
+        .map_err(|e| e.to_string())?;
+    super::combos::price_combos(&mut combos).await;
+    let combo_by_id: HashMap<&str, &Combo> = combos.iter().map(|c| (c.id.as_str(), c)).collect();
     let mut items = vec![];
     for line in &input.items {
+        if !line.combo_id.is_empty() {
+            let Some(c) = combo_by_id.get(line.combo_id.as_str()) else {
+                return Err("Some combo deals in your cart are no longer available. Please update your cart.".into());
+            };
+            items.push(OrderItem {
+                product_id: c.id.clone(),
+                name: c.name.clone(),
+                image: c.images.first().cloned().unwrap_or_default(),
+                price: c.price,
+                quantity: line.quantity,
+                cost_price: c.cost_price,
+                combo_id: c.id.clone(),
+                combo_items: c.items.clone(),
+                ..Default::default()
+            });
+            continue;
+        }
         let Some(p) = by_id.get(line.product_id.as_str()) else {
             return Err("Some products in your cart are no longer available. Please update your cart.".into());
         };
@@ -288,6 +319,9 @@ pub async fn create_order(input: &OrderInput, customer_id: &str, opts: &CreateOp
         payment,
         notes: rules::clean(&input.notes, 500),
         staff_note: rules::clean(&opts.staff_note, 1000),
+        source: rules::clean(&opts.source, 160),
+        campaign: rules::clean(&opts.campaign, 120),
+        ad: rules::clean(&opts.ad, 120),
         stock_reserved: true,
         status_history: vec![StatusEvent { status, at: now, by: opts.by.clone(), ..Default::default() }],
         created_at: now,
@@ -297,6 +331,16 @@ pub async fn create_order(input: &OrderInput, customer_id: &str, opts: &CreateOp
     if let Err(e) = col::<Order>(ORDERS).insert_one(&order).await {
         stock::release(&stock::merge_lines(&order.items)).await;
         return Err(e.to_string());
+    }
+    // Bell for storefront orders only; panel-created orders already have staff on them.
+    if opts.by.id.is_empty() {
+        super::notify::notify_admins(
+            "order",
+            &format!("New order {}", order.order_id),
+            &format!("{} · {}", order.customer_name, crate::model::tk(order.total)),
+            &format!("/admin/orders/{}", order.id),
+        )
+        .await;
     }
     Ok(order)
 }

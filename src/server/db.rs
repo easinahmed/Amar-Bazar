@@ -33,6 +33,23 @@ pub const PAYMENT_SETTINGS: &str = "payment_settings";
 pub const SHOP_SETTINGS: &str = "shop_settings";
 pub const COURIER_SETTINGS: &str = "courier_settings";
 pub const FRAUD_CHECKS: &str = "fraud_checks";
+pub const COMBOS: &str = "combos";
+pub const STOCK_MOVEMENTS: &str = "stock_movements";
+pub const SMS_OPT_OUTS: &str = "sms_opt_outs";
+pub const FINANCE_ACCOUNTS: &str = "finance_accounts";
+pub const FINANCE_ENTRIES: &str = "finance_entries";
+pub const FINANCE_SETTINGS: &str = "finance_settings";
+pub const ADMIN_NOTIFICATIONS: &str = "admin_notifications";
+pub const TASKS: &str = "tasks";
+pub const CONVERSATIONS: &str = "conversations";
+pub const MESSAGES: &str = "messages";
+pub const SUPPORT_SETTINGS: &str = "support_settings";
+pub const SITE_CONTENT: &str = "site_content";
+pub const SITE_PAGES: &str = "site_pages";
+pub const HOMEPAGE_SECTIONS: &str = "homepage_sections";
+pub const LANDING_PAGES: &str = "landing_pages";
+pub const LANDING_VIEWS: &str = "landing_views";
+pub const PAYMENTS: &str = "payments";
 
 async fn index(db: &Database, col: &str, keys: Document, unique: bool) -> mongodb::error::Result<()> {
     let opts = IndexOptions::builder().unique(unique).build();
@@ -54,6 +71,31 @@ async fn ensure_indexes(db: &Database) -> mongodb::error::Result<()> {
     index(db, REVIEWS, doc! { "product_id": 1, "status": 1 }, false).await?;
     index(db, ORDERS, doc! { "courier.provider": 1, "created_at": -1 }, false).await?;
     index(db, FRAUD_CHECKS, doc! { "phone": 1, "checked_at": -1 }, false).await?;
+    index(db, COMBOS, doc! { "slug": 1 }, true).await?;
+    index(db, COMBOS, doc! { "is_active": 1, "created_at": -1 }, false).await?;
+    index(db, STOCK_MOVEMENTS, doc! { "created_at": -1 }, false).await?;
+    index(db, STOCK_MOVEMENTS, doc! { "product_id": 1, "created_at": -1 }, false).await?;
+    index(db, FINANCE_ENTRIES, doc! { "date_ms": -1, "created_at": -1 }, false).await?;
+    index(db, FINANCE_ENTRIES, doc! { "order_id": 1, "kind": 1, "voided": 1 }, false).await?;
+    index(db, FINANCE_ENTRIES, doc! { "account_id": 1, "date_ms": -1 }, false).await?;
+    index(db, ADMIN_NOTIFICATIONS, doc! { "created_at": -1 }, false).await?;
+    index(db, TASKS, doc! { "status": 1, "created_at": -1 }, false).await?;
+    index(db, TASKS, doc! { "assignee_id": 1, "status": 1 }, false).await?;
+    index(db, CONVERSATIONS, doc! { "status": 1, "last_message_at": -1 }, false).await?;
+    index(db, CONVERSATIONS, doc! { "guest_token": 1 }, false).await?;
+    index(db, MESSAGES, doc! { "conversation_id": 1, "at": 1 }, false).await?;
+    index(db, SITE_CONTENT, doc! { "page": 1, "section": 1 }, true).await?;
+    index(db, SITE_PAGES, doc! { "slug": 1 }, true).await?;
+    index(db, HOMEPAGE_SECTIONS, doc! { "key": 1 }, true).await?;
+    index(db, HOMEPAGE_SECTIONS, doc! { "sort": 1 }, false).await?;
+    index(db, LANDING_PAGES, doc! { "slug": 1 }, true).await?;
+    index(db, LANDING_PAGES, doc! { "status": 1, "updated_at": -1 }, false).await?;
+    index(db, LANDING_VIEWS, doc! { "page_id": 1, "day": -1 }, false).await?;
+    index(db, ORDERS, doc! { "source": 1, "created_at": -1 }, false).await?;
+    index(db, PAYMENTS, doc! { "order_id": 1, "created_at": -1 }, false).await?;
+    index(db, PAYMENTS, doc! { "gateway_ref": 1 }, false).await?;
+    index(db, PAYMENTS, doc! { "status": 1, "expires_at": 1 }, false).await?;
+    index(db, ORDERS, doc! { "payment.state": 1, "payment.expires_at": 1 }, false).await?;
     Ok(())
 }
 

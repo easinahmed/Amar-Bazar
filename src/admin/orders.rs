@@ -381,8 +381,11 @@ fn OrderView(d: OrderDetail, reload: Callback<()>) -> impl IntoView {
                                     {(!i.image.is_empty()).then(|| view! { <img src=i.image.clone() class="h-full w-full object-cover" alt=""/> })}
                                 </div>
                                 <div class="flex-1">
-                                    <p class="font-medium">{i.name.clone()}</p>
+                                    <p class="font-medium">{i.name.clone()}{i.is_combo().then(|| view! { <span class="ml-1 bg-brand px-1 text-xs font-semibold text-white">"Combo"</span> })}</p>
                                     <p class="text-xs text-gray-500">{i.variant_label.clone()}{(!i.sku.is_empty()).then(|| format!(" · SKU {}", i.sku))}</p>
+                                    {i.combo_items.iter().map(|ci| view! {
+                                        <p class="text-xs text-gray-500">"· "{ci.name.clone()}{(!ci.variant_label.is_empty()).then(|| format!(" — {}", ci.variant_label))}" × "{ci.qty * i.quantity}</p>
+                                    }).collect_view()}
                                 </div>
                                 <span class="text-gray-500">{tk(i.price)}" × "{i.quantity}</span>
                                 <span class="w-20 text-right font-semibold">{tk(i.price * i.quantity)}</span>
@@ -555,7 +558,7 @@ fn NewOrderForm(reload: Callback<()>) -> impl IntoView {
             error.set("Quantity must be at least 1".into());
             return;
         }
-        lines.update(|l| l.push(CartLine { product_id: p.id.clone(), variant_id: variant.get(), quantity: q }));
+        lines.update(|l| l.push(CartLine { product_id: p.id.clone(), variant_id: variant.get(), quantity: q, ..Default::default() }));
     };
     let create = Action::new(|input: &ManualOrderInput| manual_create_order(input.clone()));
     Effect::new(move |_| match create.value().get() {

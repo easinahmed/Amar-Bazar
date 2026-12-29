@@ -12,7 +12,7 @@ leptos_router = "0.8"
 leptos_meta = "0.8"
 leptos_axum = { version = "0.8", optional = true }
 axum = { version = "0.8", optional = true, features = ["multipart"] }
-tokio = { version = "1", features = ["rt-multi-thread"], optional = true }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "macros"], optional = true }
 console_error_panic_hook = { version = "0.1", optional = true }
 wasm-bindgen = { version = "0.2", optional = true }
 web-sys = { version = "0.3", features = ["FileList", "File", "Blob", "Url", "FormData", "Storage"] }
@@ -26,14 +26,17 @@ jsonwebtoken = { version = "9", optional = true }
 bcrypt = { version = "0.17", optional = true }
 reqwest = { version = "0.12", optional = true, default-features = false, features = ["json", "multipart", "rustls-tls"] }
 sha1 = { version = "0.10", optional = true }
+sha2 = { version = "0.10", optional = true }
 hex = { version = "0.4", optional = true }
 rand = { version = "0.8", optional = true }
 dotenvy = { version = "0.15", optional = true }
+rsa = { version = "0.9", optional = true, features = ["pem", "sha2"] }
+base64 = { version = "0.22", optional = true }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 
 [features]
 hydrate = ["leptos/hydrate", "dep:console_error_panic_hook", "dep:wasm-bindgen", "dep:gloo-net"]
-ssr = ["dep:axum", "dep:tokio", "dep:leptos_axum", "leptos/ssr", "leptos_meta/ssr", "leptos_router/ssr", "dep:mongodb", "dep:bson", "dep:futures", "dep:jsonwebtoken", "dep:bcrypt", "dep:reqwest", "dep:sha1", "dep:hex", "dep:rand", "dep:dotenvy"]
+ssr = ["dep:axum", "dep:tokio", "dep:leptos_axum", "leptos/ssr", "leptos_meta/ssr", "leptos_router/ssr", "dep:mongodb", "dep:bson", "dep:futures", "dep:jsonwebtoken", "dep:bcrypt", "dep:reqwest", "dep:sha1", "dep:sha2", "dep:hex", "dep:rand", "dep:dotenvy", "dep:rsa", "dep:base64"]
 
 [profile.wasm-release]
 inherits = "release"

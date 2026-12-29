@@ -172,6 +172,10 @@ pub struct Category {
     /// Placeholder picture for products without photos.
     pub emoji: String,
     pub show_in_nav: bool,
+    /// Navbar section: "none" | "featured" | "combos". Featured/combos categories are
+    /// pulled forward in the storefront menu (see ui::CategoryNav).
+    #[serde(default = "none_section")]
+    pub navbar_section: String,
     pub sort: i64,
     #[serde(default = "yes")]
     pub is_active: bool,
@@ -179,6 +183,10 @@ pub struct Category {
     /// Admin lists only; not stored.
     #[serde(skip_serializing_if = "is_zero")]
     pub product_count: i64,
+}
+
+fn none_section() -> String {
+    "none".into()
 }
 
 fn is_zero(n: &i64) -> bool {
@@ -196,6 +204,7 @@ impl Default for Category {
             image: String::new(),
             emoji: String::new(),
             show_in_nav: true,
+            navbar_section: "none".into(),
             sort: 0,
             is_active: true,
             created_at: 0,
@@ -225,6 +234,120 @@ impl Default for Brand {
     }
 }
 
+
+// ---------- combo deals ----------
+
+/// One component of a combo. `name` / `variant_label` / `price` are snapshots refreshed
+/// from the catalog whenever combos are read, so the saving shown is always current.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ComboItem {
+    pub product_id: String,
+    pub variant_id: String,
+    pub qty: i64,
+    pub name: String,
+    pub variant_label: String,
+    /// Unit price of the component (variant price when a variant is chosen).
+    pub price: i64,
+}
+
+/// A bundle sold as one line item with its own price and stock (`combos` collection).
+/// Component stock is not touched when a combo sells, matching the original panel.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Combo {
+    #[serde(rename = "_id")]
+    pub id: String,
+    pub name: String,
+    pub slug: String,
+    pub items: Vec<ComboItem>,
+    pub price: i64,
+    /// Sum of component prices x qty; computed server-side, never trusted from the client.
+    pub separately_price: i64,
+    /// Sum of component costs x qty; zeroed before a combo reaches the storefront.
+    pub cost_price: i64,
+    pub stock: i64,
+    pub images: Vec<String>,
+    pub description_en: String,
+    pub description_bn: String,
+    pub full_description_en: String,
+    pub full_description_bn: String,
+    #[serde(default = "yes")]
+    pub is_active: bool,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+impl Default for Combo {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            slug: String::new(),
+            items: vec![],
+            price: 0,
+            separately_price: 0,
+            cost_price: 0,
+            stock: 0,
+            images: vec![],
+            description_en: String::new(),
+            description_bn: String::new(),
+            full_description_en: String::new(),
+            full_description_bn: String::new(),
+            is_active: true,
+            created_at: 0,
+            updated_at: 0,
+        }
+    }
+}
+
+impl Combo {
+    pub fn save(&self) -> i64 {
+        (self.separately_price - self.price).max(0)
+    }
+    pub fn save_pct(&self) -> i64 {
+        if self.separately_price <= 0 {
+            0
+        } else {
+            (self.save() * 100 + self.separately_price / 2) / self.separately_price
+        }
+    }
+    pub fn image(&self) -> Option<&str> {
+        self.images.first().map(String::as_str)
+    }
+}
+
+// ---------- stock movements & SMS opt-outs ----------
+
+/// One manual stock adjustment (`stock_movements` collection). Order-driven stock
+/// changes are not logged here; the order itself is their record.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct StockMovement {
+    #[serde(rename = "_id")]
+    pub id: String,
+    pub product_id: String,
+    pub product_name: String,
+    pub variant_id: String,
+    pub variant_label: String,
+    /// Signed change actually applied (clamping at 0 included).
+    pub delta: i64,
+    pub stock_after: i64,
+    pub reason: String,
+    pub actor: Actor,
+    pub created_at: i64,
+}
+
+/// A phone that must not receive SMS (`sms_opt_outs`, `_id` = normalised phone).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct SmsOptOut {
+    #[serde(rename = "_id")]
+    pub id: String,
+    pub phone: String,
+    pub created_at: i64,
+}
+
 // ---------- orders ----------
 
 pub const ORDER_STATUSES: [&str; 6] = ["pending", "confirmed", "Processing", "Shipped", "Delivered", "Cancelled"];
@@ -244,6 +367,17 @@ pub struct OrderItem {
     pub sku: String,
     /// Unit cost at the time of sale; staff only.
     pub cost_price: i64,
+    /// Set when this line is a combo deal: the combo's id (`product_id` mirrors it).
+    /// Stock for the line moves on the combo's own stock, not on its components.
+    pub combo_id: String,
+    /// What was inside the combo at the time of sale (packing reference).
+    pub combo_items: Vec<ComboItem>,
+}
+
+impl OrderItem {
+    pub fn is_combo(&self) -> bool {
+        !self.combo_id.is_empty()
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -274,8 +408,11 @@ pub struct StatusEvent {
     pub reason: String,
 }
 
-/// bKash / Nagad paid by hand: staff check the Transaction ID and mark it verified.
-/// Online gateways (phase 4) extend this.
+/// How an order was paid. Manual bKash/Nagad: staff check the Transaction ID and mark
+/// it verified (`status` unverified|verified). Online gateways (Phase 9) fill the rest:
+/// `gateway` bkash|nagad|sslcommerz, `state` pending|paid|failed|expired, and on a
+/// verified gateway payment `status` also becomes "verified" (paid amount in
+/// `paid_amount`, which is the full total or only the delivery charge per settings).
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct PaymentInfo {
@@ -284,6 +421,130 @@ pub struct PaymentInfo {
     pub number: String,
     pub verified_at: i64,
     pub verified_by: Actor,
+    /// Online gateway key; empty for manual/COD.
+    pub gateway: String,
+    /// pending | paid | failed | expired; empty for manual/COD.
+    pub state: String,
+    /// Taka actually taken online (whole taka).
+    pub paid_amount: i64,
+    pub paid_at: i64,
+    /// Unpaid online orders expire at this time (unix ms); 0 = not set.
+    pub expires_at: i64,
+    /// SSLCommerz risk flag from the validation response.
+    pub risky: bool,
+    /// Latest `payments` row id for this order.
+    pub payment_id: String,
+}
+
+impl PaymentInfo {
+    /// Online payment started but not settled (the expiry sweep's guard).
+    pub fn online_pending(&self) -> bool {
+        !self.gateway.is_empty() && self.state == "pending" && self.status != "verified"
+    }
+    pub fn online_unpaid(&self) -> bool {
+        !self.gateway.is_empty() && matches!(self.state.as_str(), "pending" | "failed") && self.status != "verified"
+    }
+}
+
+/// One online payment attempt (`payments` collection). A retry is a new row; the order
+/// points at the latest via `PaymentInfo.payment_id`. `raw_summary` is a short,
+/// secret-free digest of the last gateway response/callback for support.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Payment {
+    #[serde(rename = "_id")]
+    pub id: String,
+    /// Public order id (ORD-...).
+    pub order_id: String,
+    /// bkash | nagad | sslcommerz
+    pub gateway: String,
+    /// sandbox | live, as configured when the attempt started.
+    pub mode: String,
+    /// Whole taka asked from the gateway.
+    pub amount: i64,
+    /// pending | paid | failed | expired
+    pub status: String,
+    /// Gateway reference used to look the attempt up on callback: bKash paymentID,
+    /// Nagad paymentReferenceId, SSLCommerz tran_id.
+    pub gateway_ref: String,
+    /// Final gateway transaction id (bKash trxID, Nagad issuer ref, SSL bank_tran_id).
+    pub gateway_txn_id: String,
+    pub raw_summary: String,
+    /// SSLCommerz val_id from IPN/success, needed for the validation API.
+    pub val_id: String,
+    pub risky: bool,
+    pub paid_at: i64,
+    pub expires_at: i64,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+/// Display name for a gateway key.
+pub fn gateway_name(gateway: &str) -> &'static str {
+    match gateway {
+        "bkash" => "bKash",
+        "nagad" => "Nagad",
+        "sslcommerz" => "SSLCommerz",
+        _ => "Online payment",
+    }
+}
+
+/// One online gateway shoppers may pick: name + where it is shown, never credentials.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct PublicGateway {
+    pub gateway: String,
+    pub name: String,
+    /// checkout | landing
+    pub visibility: String,
+}
+
+/// The shop settings subset checkout/landing may see: manual numbers, COD, pay mode
+/// and the enabled+configured online gateways. No credentials, ever.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct PublicShopSettings {
+    pub manual_bkash_number: String,
+    pub manual_nagad_number: String,
+    pub manual_instructions: String,
+    pub cod_enabled: bool,
+    pub cod_instructions: String,
+    /// full | delivery_charge
+    pub pay_mode: String,
+    pub gateways: Vec<PublicGateway>,
+}
+
+impl PublicShopSettings {
+    pub fn gateways_for(&self, visibility: &str) -> Vec<PublicGateway> {
+        self.gateways.iter().filter(|g| g.visibility == visibility).cloned().collect()
+    }
+}
+
+/// Result of starting an online payment: send the shopper to `redirect_url`.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct StartPaymentResult {
+    pub order_id: String,
+    pub payment_id: String,
+    pub gateway: String,
+    pub amount: i64,
+    pub redirect_url: String,
+}
+
+/// Payment state for the result page, account/track retry and the admin check button.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct PaymentStateView {
+    pub order_id: String,
+    pub gateway: String,
+    /// pending | paid | failed | expired | "" (no online payment)
+    pub state: String,
+    pub amount: i64,
+    pub paid_amount: i64,
+    pub transaction_id: String,
+    pub risky: bool,
+    pub expires_at: i64,
+    pub message: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -332,6 +593,14 @@ pub struct Order {
     pub notes: String,
     pub cancel_reason: String,
     pub staff_note: String,
+    /// Where the order came from: "" (storefront) | "landing:<slug>".
+    #[serde(default)]
+    pub source: String,
+    /// Ad campaign / ad names from UTM parameters (landing pages).
+    #[serde(default)]
+    pub campaign: String,
+    #[serde(default)]
+    pub ad: String,
     pub status_history: Vec<StatusEvent>,
     pub stock_reserved: bool,
     pub courier: CourierInfo,
@@ -715,6 +984,740 @@ pub struct FraudCheck {
     pub checked_at: i64,
 }
 
+// ---------- finance (admin only) ----------
+
+pub const FINANCE_ACCOUNT_TYPES: [&str; 5] = ["cash", "bkash", "nagad", "bank", "other"];
+pub const FINANCE_ENTRY_TYPES: [&str; 3] = ["income", "expense", "transfer"];
+
+/// Categories offered in the entry form; staff can also type their own.
+pub const FINANCE_CATEGORIES: [&str; 14] = [
+    "Sales", "Delivery charge", "Other income", "COGS", "Stock purchase", "Courier", "Rent", "Salary", "Marketing",
+    "Packaging", "Utilities", "Transport", "Transfer", "Other expense",
+];
+
+/// Payment methods that can be mapped to a finance account for auto-booked sales.
+/// "default" is the fallback for any method without its own mapping.
+pub const FINANCE_PAYMENT_METHODS: [&str; 4] = ["cash-on-delivery", "bkash", "nagad", "default"];
+
+/// One money pot (`finance_accounts`): cash box, bKash wallet, bank account...
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct FinanceAccount {
+    #[serde(rename = "_id")]
+    pub id: String,
+    pub name: String,
+    /// cash | bkash | nagad | bank | other
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// Balance before the first entry; entries move it from there.
+    pub opening_balance: i64,
+    pub archived: bool,
+    pub created_at: i64,
+    pub updated_at: i64,
+    /// Computed on read (opening + entries); not trusted from the client.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub balance: i64,
+}
+
+/// One money movement (`finance_entries`). Amount is always positive; `type` says
+/// which way it moves. Transfers move between two accounts and are neither income
+/// nor expense. Voided entries stay for the audit trail but count nowhere.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct FinanceEntry {
+    #[serde(rename = "_id")]
+    pub id: String,
+    /// income | expense | transfer
+    #[serde(rename = "type")]
+    pub entry_type: String,
+    pub amount: i64,
+    /// Empty only for non-cash auto entries (COGS): profit moves, no account does.
+    pub account_id: String,
+    /// Transfers only: where the money lands.
+    pub to_account_id: String,
+    pub category: String,
+    /// When the money moved (Unix ms); may differ from when it was typed in.
+    pub date_ms: i64,
+    pub note: String,
+    /// manual | order | stock
+    pub source: String,
+    /// Human order id (ORD-...) for order-sourced entries.
+    pub order_id: String,
+    /// sale | cogs | purchase | other — auto-booking idempotency is order_id + kind.
+    pub kind: String,
+    pub voided: bool,
+    pub actor: Actor,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+/// Single document (`_id` = "finance") in `finance_settings`: auto-booking switches.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct FinanceSettings {
+    #[serde(rename = "_id")]
+    pub id: String,
+    /// Book an income entry when an order is delivered.
+    pub auto_book_sales: bool,
+    /// Payment method -> finance account id the sale income lands in.
+    pub sales_accounts: BTreeMap<String, String>,
+    /// Book a COGS expense (item cost x qty) when an order is delivered.
+    pub book_cogs: bool,
+    /// Book a purchase expense when stock is increased by hand.
+    pub book_stock_purchases: bool,
+    /// Account stock purchases are paid from.
+    pub stock_purchase_account_id: String,
+    pub updated_at: i64,
+    pub updated_by: String,
+}
+
+impl Default for FinanceSettings {
+    fn default() -> Self {
+        Self {
+            id: "finance".into(),
+            auto_book_sales: false,
+            sales_accounts: BTreeMap::new(),
+            book_cogs: false,
+            book_stock_purchases: false,
+            stock_purchase_account_id: String::new(),
+            updated_at: 0,
+            updated_by: String::new(),
+        }
+    }
+}
+
+impl FinanceSettings {
+    /// Account a sale paid by `method` books into: its own mapping, else "default".
+    pub fn sales_account(&self, method: &str) -> Option<&str> {
+        self.sales_accounts
+            .get(method)
+            .filter(|a| !a.is_empty())
+            .or_else(|| self.sales_accounts.get("default").filter(|a| !a.is_empty()))
+            .map(String::as_str)
+    }
+}
+
+// ---------- admin notifications (bell) ----------
+
+/// One bell entry for the whole panel; `read_by` holds the staff ids who opened it.
+/// `read` is computed for the signed-in staffer when listing, never stored true.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct AdminNotification {
+    #[serde(rename = "_id")]
+    pub id: String,
+    /// order | message | contact | task
+    pub kind: String,
+    pub title: String,
+    pub body: String,
+    /// Admin path to open, e.g. /admin/orders/<id>.
+    pub link: String,
+    pub read_by: Vec<String>,
+    pub read: bool,
+    pub created_at: i64,
+}
+
+// ---------- tasks ----------
+
+pub const TASK_STATUSES: [&str; 4] = ["todo", "in_progress", "review", "done"];
+pub const TASK_PRIORITIES: [&str; 3] = ["low", "medium", "high"];
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct TaskChecklistItem {
+    pub text: String,
+    pub done: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct TaskComment {
+    pub author_id: String,
+    pub author_name: String,
+    pub text: String,
+    pub at: i64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct TaskActivity {
+    /// created | status | assigned | edited | comment | checklist
+    pub kind: String,
+    pub actor: String,
+    pub at: i64,
+    pub detail: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Task {
+    #[serde(rename = "_id")]
+    pub id: String,
+    pub title: String,
+    pub details: String,
+    /// todo | in_progress | review | done
+    pub status: String,
+    /// low | medium | high
+    pub priority: String,
+    pub assignee_id: String,
+    pub assignee_name: String,
+    pub creator_id: String,
+    pub creator_name: String,
+    /// 0 = no due date. Start of the due day in Dhaka.
+    pub due_at: i64,
+    /// Linked order `_id` (empty = none) and its display code (ORD-...).
+    pub order_id: String,
+    pub order_code: String,
+    pub checklist: Vec<TaskChecklistItem>,
+    pub comments: Vec<TaskComment>,
+    pub activity: Vec<TaskActivity>,
+    pub version: i64,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+impl Task {
+    pub fn is_open(&self) -> bool {
+        self.status != "done"
+    }
+    /// Past its due day and not done. `now` is Unix ms.
+    pub fn is_overdue(&self, now: i64) -> bool {
+        self.is_open() && self.due_at > 0 && self.due_at + 24 * 3600 * 1000 <= now
+    }
+    pub fn checklist_done(&self) -> (usize, usize) {
+        (self.checklist.iter().filter(|c| c.done).count(), self.checklist.len())
+    }
+}
+
+// ---------- conversations (support chat + contact form) ----------
+
+/// Single document (`_id` = "support") in `support_settings`.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct SupportSettings {
+    #[serde(rename = "_id")]
+    pub id: String,
+    #[serde(default = "yes")]
+    pub chat_enabled: bool,
+    pub whatsapp_number: String,
+    pub updated_at: i64,
+    pub updated_by: String,
+}
+
+impl Default for SupportSettings {
+    fn default() -> Self {
+        Self { id: "support".into(), chat_enabled: true, whatsapp_number: String::new(), updated_at: 0, updated_by: String::new() }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Conversation {
+    #[serde(rename = "_id")]
+    pub id: String,
+    /// chat | contact
+    pub kind: String,
+    pub customer_name: String,
+    pub phone: String,
+    pub email: String,
+    /// bn | en
+    pub lang: String,
+    pub subject: String,
+    /// chat: waiting | active | ended; contact: new | replied | closed
+    pub status: String,
+    pub assigned_to: String,
+    pub assigned_name: String,
+    pub unread_staff: i64,
+    pub unread_customer: i64,
+    pub last_message: String,
+    pub last_message_at: i64,
+    /// Guest identity for the storefront widget. Blanked before any admin view.
+    pub guest_token: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+impl Conversation {
+    /// A live chat nobody has touched for 24h gets ended by the lazy sweep.
+    pub fn idle_expired(&self, now: i64) -> bool {
+        self.kind == "chat" && matches!(self.status.as_str(), "waiting" | "active") && self.last_message_at > 0 && now - self.last_message_at > 24 * 3600 * 1000
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ChatMessage {
+    #[serde(rename = "_id")]
+    pub id: String,
+    pub conversation_id: String,
+    /// customer | staff | system
+    pub from: String,
+    pub author_name: String,
+    pub text: String,
+    pub at: i64,
+    pub read: bool,
+    /// Contact reply stored but not emailed (no mail infra yet).
+    pub unsent: bool,
+}
+
+// ---------- CMS + homepage sections ----------
+
+/// One home hero slide. `word` is the big decorative word and `bg` a solid-colour
+/// class from the allowlist in `content::SLIDE_BGS`; both keep the original look
+/// when no `image` is uploaded.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct HeroSlide {
+    pub image: String,
+    pub title_en: String,
+    pub title_bn: String,
+    pub subtitle_en: String,
+    pub subtitle_bn: String,
+    pub link: String,
+    pub word: String,
+    pub bg: String,
+}
+
+impl HeroSlide {
+    pub fn title(&self) -> &str {
+        if self.title_bn.trim().is_empty() { &self.title_en } else { &self.title_bn }
+    }
+    pub fn subtitle(&self) -> &str {
+        if self.subtitle_bn.trim().is_empty() { &self.subtitle_en } else { &self.subtitle_bn }
+    }
+}
+
+/// One edited CMS section (`site_content` collection, unique page + section).
+/// `fields` keys are `<field>_en` / `<field>_bn`; the schema and defaults live in
+/// `crate::content`, so a missing document simply means "show the defaults".
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct SiteContentDoc {
+    #[serde(rename = "_id")]
+    pub id: String,
+    pub page: String,
+    pub section: String,
+    pub fields: BTreeMap<String, String>,
+    /// Only the home hero section carries slides.
+    pub slides: Vec<HeroSlide>,
+    pub updated_by: String,
+    pub updated_at: i64,
+}
+
+/// An info page (`site_pages` collection): about, faq, privacy, ... Body is
+/// markdown-ish (headings, bold, links, bullets), rendered by `content::render_markdown`.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct SitePage {
+    #[serde(rename = "_id")]
+    pub id: String,
+    pub slug: String,
+    pub title_en: String,
+    pub title_bn: String,
+    pub body_en: String,
+    pub body_bn: String,
+    #[serde(default = "yes")]
+    pub published: bool,
+    pub updated_by: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+impl Default for SitePage {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            slug: String::new(),
+            title_en: String::new(),
+            title_bn: String::new(),
+            body_en: String::new(),
+            body_bn: String::new(),
+            published: true,
+            updated_by: String::new(),
+            created_at: 0,
+            updated_at: 0,
+        }
+    }
+}
+
+impl SitePage {
+    pub fn title(&self) -> &str {
+        if self.title_bn.trim().is_empty() { &self.title_en } else { &self.title_bn }
+    }
+    pub fn body(&self) -> &str {
+        if self.body_bn.trim().is_empty() { &self.body_en } else { &self.body_bn }
+    }
+}
+
+/// One row of the home page (`homepage_sections` collection).
+/// kind: "collection" (ref = featured | best_seller | just_landed | all) |
+/// "category" (ref = category slug, comma list allowed, plus offer/certified/combo) |
+/// "brand" (ref = brand slug) | "categories" | "brands" | "combos" (built-in rows).
+/// layout: "row" | "big" | "grid". Non-empty `product_ids` curates the row by hand;
+/// empty means automatic from kind + ref. Built-in rows can be disabled/reordered
+/// but not deleted.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct HomepageSection {
+    #[serde(rename = "_id")]
+    pub id: String,
+    pub key: String,
+    pub title_en: String,
+    pub title_bn: String,
+    pub kind: String,
+    pub ref_slug: String,
+    pub layout: String,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    pub product_ids: Vec<String>,
+    pub sort: i64,
+    pub builtin: bool,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+impl Default for HomepageSection {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            key: String::new(),
+            title_en: String::new(),
+            title_bn: String::new(),
+            kind: "category".into(),
+            ref_slug: String::new(),
+            layout: "row".into(),
+            enabled: true,
+            product_ids: vec![],
+            sort: 0,
+            builtin: false,
+            created_at: 0,
+            updated_at: 0,
+        }
+    }
+}
+
+impl HomepageSection {
+    pub fn title(&self) -> &str {
+        if self.title_bn.trim().is_empty() { &self.title_en } else { &self.title_bn }
+    }
+    /// "SEE ALL" target for the row, empty when there is nowhere sensible to go.
+    pub fn href(&self) -> String {
+        match self.kind.as_str() {
+            "category" => {
+                let first = self.ref_slug.split(',').next().unwrap_or("").trim();
+                if first.is_empty() { String::new() } else { format!("/category/{first}") }
+            }
+            "collection" => "/category/all".into(),
+            "combos" => "/category/combo".into(),
+            _ => String::new(),
+        }
+    }
+}
+
+/// A homepage section with its products resolved server-side, for the storefront.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ResolvedSection {
+    pub key: String,
+    pub title: String,
+    pub kind: String,
+    pub layout: String,
+    pub href: String,
+    pub product_ids: Vec<String>,
+    /// True when staff curated `product_ids` by hand (combos row then shows products).
+    pub curated: bool,
+}
+
+// ---------- landing pages ----------
+
+pub const LANDING_TEMPLATES: [&str; 10] =
+    ["pop", "harvest", "emerald", "poster", "noir", "daylight", "electric", "festive", "cinema", "organic"];
+pub const LANDING_STATUSES: [&str; 3] = ["draft", "live", "archived"];
+
+/// One product offered on a landing page, with its per-page offer discount.
+/// `name`/`image`/`price`/... are snapshots refreshed from the catalog on read
+/// (like combo items), so the page always shows the live price.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct LandingProduct {
+    pub product_id: String,
+    pub variant_id: String,
+    /// percent | amount | none
+    #[serde(default = "none_section")]
+    pub discount_type: String,
+    pub discount_value: i64,
+    pub name: String,
+    pub variant_label: String,
+    pub image: String,
+    pub price: i64,
+    pub original_price: i64,
+    pub stock: i64,
+}
+
+impl LandingProduct {
+    /// Unit price after the page's offer discount; never below 0.
+    pub fn discounted_price(&self) -> i64 {
+        discounted(self.price, &self.discount_type, self.discount_value)
+    }
+    pub fn discount_per_unit(&self) -> i64 {
+        (self.price - self.discounted_price()).max(0)
+    }
+}
+
+/// percent: value% off (rounded); amount: value taka off; anything else: full price.
+pub fn discounted(price: i64, discount_type: &str, discount_value: i64) -> i64 {
+    let price = price.max(0);
+    let off = match discount_type {
+        "percent" => (price * discount_value.clamp(0, 100) + 50) / 100,
+        "amount" => discount_value.max(0),
+        _ => 0,
+    };
+    (price - off).max(0)
+}
+
+/// One builder block. `data` is a flat JSON object of string fields whose keys
+/// depend on `kind` (see `crate::landing::section_fields`); repeatable rows live
+/// in `items`, one per line as "Title | Text".
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct LandingSection {
+    #[serde(rename = "type")]
+    pub kind: String,
+    #[serde(default = "yes")]
+    pub visible: bool,
+    pub data: BTreeMap<String, String>,
+}
+
+impl Default for LandingSection {
+    fn default() -> Self {
+        Self { kind: String::new(), visible: true, data: BTreeMap::new() }
+    }
+}
+
+impl LandingSection {
+    pub fn new(kind: &str) -> Self {
+        Self { kind: kind.to_string(), visible: true, data: BTreeMap::new() }
+    }
+    pub fn get(&self, key: &str) -> &str {
+        self.data.get(key).map(String::as_str).unwrap_or("")
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct LandingContact {
+    pub whatsapp: String,
+    /// Full Messenger link or a page username.
+    pub messenger: String,
+    pub call: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct LandingPayment {
+    /// Manual bKash/Nagad numbers shown on the page; empty falls back to shop settings.
+    pub bkash_number: String,
+    pub nagad_number: String,
+    #[serde(default = "yes")]
+    pub cod_enabled: bool,
+    /// Online gateways on this page (the gateway flow itself is Phase 9; flag only).
+    pub online_enabled: bool,
+}
+
+impl Default for LandingPayment {
+    fn default() -> Self {
+        Self { bkash_number: String::new(), nagad_number: String::new(), cod_enabled: true, online_enabled: false }
+    }
+}
+
+/// One ad landing page (`landing_pages` collection, slug unique).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct LandingPage {
+    #[serde(rename = "_id")]
+    pub id: String,
+    pub name: String,
+    pub slug: String,
+    pub template: String,
+    /// draft | live | archived
+    pub status: String,
+    pub products: Vec<LandingProduct>,
+    pub headline_en: String,
+    pub headline_bn: String,
+    pub subheadline_en: String,
+    pub subheadline_bn: String,
+    pub badge_en: String,
+    pub badge_bn: String,
+    pub button_text_en: String,
+    pub button_text_bn: String,
+    /// Hex like "#e63946"; empty keeps the template's accent.
+    pub accent_colour: String,
+    pub photos: Vec<String>,
+    pub video_url: String,
+    /// Unix ms; 0 = no countdown deadline.
+    pub countdown_ends_at: i64,
+    pub sections: Vec<LandingSection>,
+    pub contact: LandingContact,
+    pub payment: LandingPayment,
+    pub meta_pixel_id: String,
+    /// Conversions API token. Server-side only: masked in the admin API,
+    /// blanked in the public API, and an empty/masked save keeps the stored one.
+    pub capi_token: String,
+    pub capi_test_code: String,
+    /// Lets staff preview a draft at /lp/:slug?preview=<token> (staff session also required).
+    pub preview_token: String,
+    /// Fill empty section fields with demo content on the public page.
+    #[serde(default = "yes")]
+    pub demo_content: bool,
+    /// Result of the last server-side CAPI event (server-owned).
+    pub last_capi_at: i64,
+    pub last_capi_status: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+    /// Admin list only; computed on read, reset before storing.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub views_30d: i64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub orders_30d: i64,
+}
+
+impl Default for LandingPage {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            slug: String::new(),
+            template: "pop".into(),
+            status: "draft".into(),
+            products: vec![],
+            headline_en: String::new(),
+            headline_bn: String::new(),
+            subheadline_en: String::new(),
+            subheadline_bn: String::new(),
+            badge_en: String::new(),
+            badge_bn: String::new(),
+            button_text_en: String::new(),
+            button_text_bn: String::new(),
+            accent_colour: String::new(),
+            photos: vec![],
+            video_url: String::new(),
+            countdown_ends_at: 0,
+            sections: vec![],
+            contact: LandingContact::default(),
+            payment: LandingPayment::default(),
+            meta_pixel_id: String::new(),
+            capi_token: String::new(),
+            capi_test_code: String::new(),
+            preview_token: String::new(),
+            demo_content: true,
+            last_capi_at: 0,
+            last_capi_status: String::new(),
+            created_at: 0,
+            updated_at: 0,
+            views_30d: 0,
+            orders_30d: 0,
+        }
+    }
+}
+
+impl LandingPage {
+    /// Bangla first (the ad audience), English when Bangla is empty.
+    pub fn headline(&self) -> &str {
+        pick(&self.headline_bn, &self.headline_en)
+    }
+    pub fn subheadline(&self) -> &str {
+        pick(&self.subheadline_bn, &self.subheadline_en)
+    }
+    pub fn badge(&self) -> &str {
+        pick(&self.badge_bn, &self.badge_en)
+    }
+    pub fn button_text(&self) -> &str {
+        let b = pick(&self.button_text_bn, &self.button_text_en);
+        if b.is_empty() { "অর্ডার করুন" } else { b }
+    }
+    pub fn is_live(&self) -> bool {
+        self.status == "live"
+    }
+    /// Copy safe for the admin panel: CAPI token masked, never raw.
+    pub fn masked(&self) -> Self {
+        let mut out = self.clone();
+        out.capi_token = mask_secret(&out.capi_token);
+        out
+    }
+    /// Copy safe for shoppers: no token, no test code, no preview token.
+    pub fn public(&self) -> Self {
+        let mut out = self.clone();
+        out.capi_token.clear();
+        out.capi_test_code.clear();
+        out.preview_token.clear();
+        out.last_capi_status.clear();
+        out.views_30d = 0;
+        out.orders_30d = 0;
+        out
+    }
+    /// Orders per 100 views over the list window; 0 when there were no views.
+    pub fn conversion_pct(&self) -> f64 {
+        if self.views_30d <= 0 {
+            0.0
+        } else {
+            self.orders_30d as f64 * 100.0 / self.views_30d as f64
+        }
+    }
+}
+
+fn pick<'a>(bn: &'a str, en: &'a str) -> &'a str {
+    if bn.trim().is_empty() { en } else { bn }
+}
+
+/// Aggregated view counter (`landing_views`): one row per page/day/campaign/ad,
+/// bumped with `$inc` — never one document per hit.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct LandingView {
+    #[serde(rename = "_id")]
+    pub id: String,
+    pub page_id: String,
+    /// Dhaka day, YYYY-MM-DD.
+    pub day: String,
+    pub campaign: String,
+    pub ad: String,
+    pub count: i64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct LandingBreakdown {
+    /// Campaign or ad name; "" shows as direct / no campaign.
+    pub key: String,
+    pub views: i64,
+    pub orders: i64,
+    pub revenue: i64,
+}
+
+impl LandingBreakdown {
+    pub fn conversion_pct(&self) -> f64 {
+        if self.views <= 0 { 0.0 } else { self.orders as f64 * 100.0 / self.views as f64 }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct LandingStats {
+    pub days: i64,
+    pub views: i64,
+    pub orders: i64,
+    /// Non-cancelled order totals in the window.
+    pub revenue: i64,
+    pub by_campaign: Vec<LandingBreakdown>,
+    pub by_ad: Vec<LandingBreakdown>,
+}
+
+impl LandingStats {
+    pub fn conversion_pct(&self) -> f64 {
+        if self.views <= 0 { 0.0 } else { self.orders as f64 * 100.0 / self.views as f64 }
+    }
+}
+
 /// Formats ৳1,940.
 pub fn tk(n: i64) -> String {
     let s = n.abs().to_string();
@@ -765,6 +1768,78 @@ mod tests {
         assert_eq!(m.credentials["secret_key"], "••••9876");
         assert_eq!(CourierSettings::new("pathao").weight_kg, 0.5);
         assert!(courier_fields("bogus").is_none());
+    }
+
+    #[test]
+    fn combo_saving_and_defaults() {
+        let c: Combo = serde_json::from_str(r#"{"_id":"c1","name":"Pack","price":900,"separately_price":1200}"#).unwrap();
+        assert!(c.is_active);
+        assert_eq!((c.save(), c.save_pct()), (300, 25));
+        let c = Combo { price: 1500, separately_price: 1200, ..Default::default() };
+        assert_eq!((c.save(), c.save_pct()), (0, 0));
+        let cat: Category = serde_json::from_str(r#"{"_id":"a","name":"Honey"}"#).unwrap();
+        assert_eq!(cat.navbar_section, "none");
+        assert_eq!(Category::default().navbar_section, "none");
+        let item = OrderItem { combo_id: "c1".into(), ..Default::default() };
+        assert!(item.is_combo());
+        assert!(!OrderItem::default().is_combo());
+    }
+
+    #[test]
+    fn finance_defaults_and_mapping() {
+        let a: FinanceAccount = serde_json::from_str(r#"{"_id":"a","name":"Cash","type":"cash"}"#).unwrap();
+        assert_eq!((a.kind.as_str(), a.opening_balance, a.archived), ("cash", 0, false));
+        let e: FinanceEntry = serde_json::from_str(r#"{"_id":"e","type":"income","amount":500}"#).unwrap();
+        assert_eq!((e.entry_type.as_str(), e.amount, e.voided), ("income", 500, false));
+        let mut s = FinanceSettings::default();
+        assert!(!s.auto_book_sales && !s.book_cogs && !s.book_stock_purchases);
+        assert_eq!(s.sales_account("bkash"), None);
+        s.sales_accounts.insert("default".into(), "cash1".into());
+        s.sales_accounts.insert("bkash".into(), "bk1".into());
+        assert_eq!(s.sales_account("bkash"), Some("bk1"));
+        assert_eq!(s.sales_account("cash-on-delivery"), Some("cash1"));
+        s.sales_accounts.insert("nagad".into(), String::new());
+        assert_eq!(s.sales_account("nagad"), Some("cash1"));
+    }
+
+    #[test]
+    fn task_and_conversation_defaults() {
+        let t: Task = serde_json::from_str(r#"{"_id":"t1","title":"Pack","status":"todo","due_at":1000}"#).unwrap();
+        assert!(t.is_open() && t.is_overdue(1000 + 24 * 3600 * 1000));
+        assert!(!t.is_overdue(1000));
+        let done = Task { status: "done".into(), due_at: 1, ..Default::default() };
+        assert!(!done.is_open() && !done.is_overdue(i64::MAX / 2));
+        let t = Task { checklist: vec![TaskChecklistItem { text: "a".into(), done: true }, TaskChecklistItem::default()], ..Default::default() };
+        assert_eq!(t.checklist_done(), (1, 2));
+        assert!(SupportSettings::default().chat_enabled);
+        let c: Conversation = serde_json::from_str(r#"{"_id":"c","kind":"chat","status":"waiting","last_message_at":1000}"#).unwrap();
+        assert!(c.idle_expired(1000 + 24 * 3600 * 1000 + 1));
+        assert!(!c.idle_expired(1000 + 3600 * 1000));
+        let contact = Conversation { kind: "contact".into(), status: "new".into(), last_message_at: 1, ..Default::default() };
+        assert!(!contact.idle_expired(i64::MAX / 2));
+        let n: AdminNotification = serde_json::from_str(r#"{"_id":"n","kind":"order"}"#).unwrap();
+        assert!(!n.read && n.read_by.is_empty());
+    }
+
+    #[test]
+    fn landing_discounts_and_masking() {
+        assert_eq!(discounted(1000, "percent", 10), 900);
+        assert_eq!(discounted(999, "percent", 10), 899);
+        assert_eq!(discounted(1000, "amount", 150), 850);
+        assert_eq!(discounted(100, "amount", 500), 0);
+        assert_eq!(discounted(1000, "none", 50), 1000);
+        assert_eq!(discounted(1000, "percent", 500), 0);
+        let p: LandingPage =
+            serde_json::from_str(r#"{"_id":"l1","name":"Offer","capi_token":"EAAB-secret-1234","sections":[{"type":"hero"}]}"#).unwrap();
+        assert_eq!((p.template.as_str(), p.status.as_str(), p.demo_content), ("pop", "draft", true));
+        assert!(p.sections[0].visible && p.payment.cod_enabled);
+        assert_eq!(p.masked().capi_token, "••••1234");
+        let public = p.public();
+        assert!(public.capi_token.is_empty() && public.preview_token.is_empty());
+        let item = LandingProduct { price: 800, discount_type: "percent".into(), discount_value: 25, ..Default::default() };
+        assert_eq!((item.discounted_price(), item.discount_per_unit()), (600, 200));
+        let o: Order = serde_json::from_str(r#"{"_id":"o1"}"#).unwrap();
+        assert!(o.source.is_empty() && o.campaign.is_empty() && o.ad.is_empty());
     }
 
     #[test]

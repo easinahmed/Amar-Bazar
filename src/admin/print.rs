@@ -106,8 +106,11 @@ fn Invoice(o: Order) -> impl IntoView {
                     {o.items.iter().map(|i| view! {
                         <tr>
                             <td class=TD>
-                                <p class="font-medium">{i.name.clone()}</p>
+                                <p class="font-medium">{i.name.clone()}{i.is_combo().then_some(" (Combo)")}</p>
                                 {(!i.variant_label.is_empty()).then(|| view! { <p class="text-xs text-gray-500">{i.variant_label.clone()}</p> })}
+                                {i.combo_items.iter().map(|ci| view! {
+                                    <p class="text-xs text-gray-500">"· "{ci.name.clone()}{(!ci.variant_label.is_empty()).then(|| format!(" — {}", ci.variant_label))}" × "{ci.qty * i.quantity}</p>
+                                }).collect_view()}
                             </td>
                             <td class=TD>{i.quantity}</td>
                             <td class=format!("{TD} text-right")>{tk(i.price)}</td>
@@ -151,9 +154,15 @@ fn Slip(o: Order) -> impl IntoView {
             <div class="my-2 border-y border-dashed border-black py-1">
                 {o.items.iter().map(|i| view! {
                     <div class="flex justify-between gap-2">
-                        <span>{i.name.clone()}{(!i.variant_label.is_empty()).then(|| format!(" ({})", i.variant_label))}</span>
+                        <span>{i.name.clone()}{(!i.variant_label.is_empty()).then(|| format!(" ({})", i.variant_label))}{i.is_combo().then_some(" (Combo)")}</span>
                         <span class="shrink-0">"x"{i.quantity}</span>
                     </div>
+                    {i.combo_items.iter().map(|ci| view! {
+                        <div class="flex justify-between gap-2 pl-3 text-[11px]">
+                            <span>"· "{ci.name.clone()}{(!ci.variant_label.is_empty()).then(|| format!(" — {}", ci.variant_label))}</span>
+                            <span class="shrink-0">"x"{ci.qty * i.quantity}</span>
+                        </div>
+                    }).collect_view()}
                 }).collect_view()}
             </div>
             <div class="flex justify-between"><span>{t("Subtotal", "সাবটোটাল")}</span><span>{tk(o.subtotal)}</span></div>

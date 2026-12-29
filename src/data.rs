@@ -3,7 +3,8 @@
 //! pages to `list_products` filters with paging once the catalog grows past ~1000 products.
 
 use crate::api::catalog::{list_brands, list_categories, list_products, ProductFilter};
-pub use crate::model::{tk, Brand, Category, Product};
+use crate::api::combos::list_combos;
+pub use crate::model::{tk, Brand, Category, Combo, Product};
 use leptos::prelude::*;
 
 type Res<T> = Resource<Result<Vec<T>, ServerFnError>>;
@@ -13,6 +14,7 @@ pub struct Catalog {
     pub products: Res<Product>,
     pub cats: Res<Category>,
     pub brands: Res<Brand>,
+    pub combos: Res<Combo>,
 }
 
 impl Catalog {
@@ -21,6 +23,7 @@ impl Catalog {
             products: Resource::new(|| (), |_| list_products(ProductFilter::default())),
             cats: Resource::new(|| (), |_| list_categories()),
             brands: Resource::new(|| (), |_| list_brands()),
+            combos: Resource::new(|| (), |_| list_combos()),
         }
     }
     pub fn products(&self) -> Vec<Product> {
@@ -31,6 +34,12 @@ impl Catalog {
     }
     pub fn brands(&self) -> Vec<Brand> {
         self.brands.get().and_then(Result::ok).unwrap_or_default()
+    }
+    pub fn combos(&self) -> Vec<Combo> {
+        self.combos.get().and_then(Result::ok).unwrap_or_default()
+    }
+    pub fn combo_by_id(&self, id: &str) -> Option<Combo> {
+        self.combos.with(|r| r.as_ref().and_then(|r| r.as_ref().ok()).and_then(|v| v.iter().find(|c| c.id == id).cloned()))
     }
     pub fn by_id(&self, id: &str) -> Option<Product> {
         self.products.with(|r| r.as_ref().and_then(|r| r.as_ref().ok()).and_then(|v| v.iter().find(|p| p.id == id).cloned()))

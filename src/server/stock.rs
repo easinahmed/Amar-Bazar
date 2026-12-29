@@ -2,8 +2,8 @@
 //! conditional $inc, so two shoppers can never both buy the last unit. An order's `stock_reserved`
 //! flag is claimed atomically before stock is released or retaken, so each happens at most once.
 
-use super::db::{col, ORDERS, PRODUCTS};
-use crate::model::{Order, OrderItem, Product};
+use super::db::{col, COMBOS, ORDERS, PRODUCTS};
+use crate::model::{Combo, Order, OrderItem, Product};
 use bson::doc;
 use mongodb::options::ReturnDocument;
 use std::collections::BTreeMap;
@@ -12,6 +12,8 @@ use std::collections::BTreeMap;
 pub struct Line {
     pub product_id: String,
     pub variant_id: String,
+    /// Non-empty for a combo line: stock moves on the combo itself.
+    pub combo_id: String,
     pub quantity: i64,
 }
 
@@ -46,18 +48,30 @@ pub struct After {
 
 /// One entry per product + variant, so two lines of the same item are checked together.
 pub fn merge_lines(items: &[OrderItem]) -> Vec<Line> {
-    let mut totals: BTreeMap<(String, String), i64> = BTreeMap::new();
+    let mut totals: BTreeMap<(String, String, String), i64> = BTreeMap::new();
     for i in items {
-        *totals.entry((i.product_id.clone(), i.variant_id.clone())).or_default() += i.quantity;
+        *totals.entry((i.product_id.clone(), i.variant_id.clone(), i.combo_id.clone())).or_default() += i.quantity;
     }
     totals
         .into_iter()
         .filter(|(_, q)| *q > 0)
-        .map(|((product_id, variant_id), quantity)| Line { product_id, variant_id, quantity })
+        .map(|((product_id, variant_id, combo_id), quantity)| Line { product_id, variant_id, combo_id, quantity })
         .collect()
 }
 
 async fn take_line(l: &Line) -> Result<Option<After>, StockError> {
+    if !l.combo_id.is_empty() {
+        let combos = col::<Combo>(COMBOS);
+        let opts = mongodb::options::FindOneAndUpdateOptions::builder().return_document(ReturnDocument::After).build();
+        let filter = doc! { "_id": &l.combo_id, "stock": { "$gte": l.quantity } };
+        if let Some(c) = combos.find_one_and_update(filter, doc! { "$inc": { "stock": -l.quantity } }).with_options(opts).await? {
+            return Ok(Some(After { name: c.name, stock: c.stock }));
+        }
+        return match combos.find_one(doc! { "_id": &l.combo_id }).await? {
+            Some(c) => Err(StockError::Short { name: c.name, available: c.stock.max(0) }),
+            None => Ok(None),
+        };
+    }
     let products = col::<Product>(PRODUCTS);
     let opts = mongodb::options::FindOneAndUpdateOptions::builder().return_document(ReturnDocument::After).build();
     if !l.variant_id.is_empty() {
@@ -82,6 +96,10 @@ async fn take_line(l: &Line) -> Result<Option<After>, StockError> {
 }
 
 async fn return_line(l: &Line) -> Result<(), StockError> {
+    if !l.combo_id.is_empty() {
+        col::<Combo>(COMBOS).update_one(doc! { "_id": &l.combo_id }, doc! { "$inc": { "stock": l.quantity } }).await?;
+        return Ok(());
+    }
     let products = col::<Product>(PRODUCTS);
     if l.variant_id.is_empty() {
         products
@@ -169,8 +187,10 @@ mod tests {
     #[test]
     fn merges_same_product_and_variant() {
         let i = |p: &str, v: &str, q| OrderItem { product_id: p.into(), variant_id: v.into(), quantity: q, ..Default::default() };
-        let lines = merge_lines(&[i("a", "", 2), i("a", "", 3), i("a", "x", 1), i("b", "", 0)]);
-        assert_eq!(lines.len(), 2);
-        assert_eq!(lines[0], Line { product_id: "a".into(), variant_id: "".into(), quantity: 5 });
+        let combo = OrderItem { product_id: "a".into(), combo_id: "a".into(), quantity: 1, ..Default::default() };
+        let lines = merge_lines(&[i("a", "", 2), i("a", "", 3), i("a", "x", 1), i("b", "", 0), combo]);
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[0], Line { product_id: "a".into(), variant_id: "".into(), combo_id: "".into(), quantity: 5 });
+        assert_eq!(lines.iter().filter(|l| l.combo_id == "a").count(), 1);
     }
 }

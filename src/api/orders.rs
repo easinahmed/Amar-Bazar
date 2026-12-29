@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 pub struct CartLine {
     pub product_id: String,
     pub variant_id: String,
+    /// Non-empty when the line is a combo deal (`product_id` then mirrors it).
+    pub combo_id: String,
     pub quantity: i64,
 }
 
@@ -363,6 +365,9 @@ pub async fn manual_create_order(input: ManualOrderInput) -> Result<Order, Serve
         status: input.status,
         staff_note: format!("Manual order created by {}", me.full_name),
         by: orders::actor(&me),
+        source: String::new(),
+        campaign: String::new(),
+        ad: String::new(),
     };
     orders::create_order(&order_input, "", &opts).await.map_err(super::err)
 }

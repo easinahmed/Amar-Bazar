@@ -258,6 +258,7 @@ pub fn public_view(o: Order) -> Order {
         p.transaction_id.clear();
         p.number.clear();
         p.verified_by = Actor::default();
+        p.payment_id.clear();
     }
     o
 }
@@ -534,6 +535,69 @@ pub fn dhaka_day_floor(ms: i64) -> i64 {
     (ms + DHAKA_OFFSET_MS).div_euclid(DAY_MS) * DAY_MS - DHAKA_OFFSET_MS
 }
 
+/// Start of the Dhaka month containing `ms`, as a UTC millisecond.
+pub fn dhaka_month_floor(ms: i64) -> i64 {
+    use chrono::Datelike;
+    let d = chrono::DateTime::from_timestamp_millis(ms + DHAKA_OFFSET_MS).map(|d| d.date_naive());
+    match d {
+        Some(d) => {
+            let first = chrono::NaiveDate::from_ymd_opt(d.year(), d.month(), 1).unwrap_or(d);
+            first.and_hms_opt(0, 0, 0).map(|t| t.and_utc().timestamp_millis() - DHAKA_OFFSET_MS).unwrap_or(ms)
+        }
+        None => ms,
+    }
+}
+
+// ---------- inventory & customer risk ----------
+
+/// "out" (0 or less) | "low" (1..=low_at) | "in".
+pub fn stock_status(stock: i64, low_at: i64) -> &'static str {
+    if stock <= 0 {
+        "out"
+    } else if stock <= low_at {
+        "low"
+    } else {
+        "in"
+    }
+}
+
+/// (value at cost, cost missing?) for one product. A variant without its own cost
+/// falls back to the product cost; stock held with no cost anywhere flags missing,
+/// so the inventory total is never silently understated.
+pub fn product_stock_value(p: &Product) -> (i64, bool) {
+    if p.variants.is_empty() {
+        return (p.stock.max(0) * p.cost_price.max(0), p.stock > 0 && p.cost_price <= 0);
+    }
+    let mut value = 0;
+    let mut missing = false;
+    for v in &p.variants {
+        let cost = if v.cost_price > 0 { v.cost_price } else { p.cost_price };
+        value += v.stock.max(0) * cost.max(0);
+        missing |= v.stock > 0 && cost <= 0;
+    }
+    (value, missing)
+}
+
+/// True when the product has stock but no usable cost price (products-page tile).
+pub fn product_missing_cost(p: &Product) -> bool {
+    product_stock_value(p).1 || (p.stock <= 0 && p.cost_price <= 0 && p.variants.iter().all(|v| v.cost_price <= 0))
+}
+
+/// Cancelled share of finished orders, percent; -1 when nothing has finished yet.
+pub fn risk_pct(delivered: i64, cancelled: i64) -> i64 {
+    let finished = delivered + cancelled;
+    if finished <= 0 {
+        -1
+    } else {
+        (cancelled.max(0) * 100 + finished / 2) / finished
+    }
+}
+
+/// Risky segment: at least one cancellation and half or more of finished orders cancelled.
+pub fn is_risky(delivered: i64, cancelled: i64) -> bool {
+    cancelled > 0 && risk_pct(delivered, cancelled) >= 50
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -639,5 +703,34 @@ mod tests {
         assert_eq!(p.variants[0].label, "40");
         p.variants[1].attrs.insert("Size".into(), "40".into());
         assert!(normalize_product(&mut p).unwrap_err().contains("twice"));
+    }
+
+    #[test]
+    fn inventory_and_risk_math() {
+        assert_eq!(stock_status(0, 5), "out");
+        assert_eq!(stock_status(5, 5), "low");
+        assert_eq!(stock_status(6, 5), "in");
+        let plain = Product { stock: 10, cost_price: 80, ..Default::default() };
+        assert_eq!(product_stock_value(&plain), (800, false));
+        let no_cost = Product { stock: 3, ..Default::default() };
+        assert_eq!(product_stock_value(&no_cost), (0, true));
+        assert!(product_missing_cost(&no_cost));
+        let with_variants = Product {
+            cost_price: 50,
+            variants: vec![
+                Variant { stock: 2, cost_price: 70, ..Default::default() },
+                Variant { stock: 4, cost_price: 0, ..Default::default() },
+            ],
+            ..Default::default()
+        };
+        assert_eq!(product_stock_value(&with_variants), (2 * 70 + 4 * 50, false));
+        assert_eq!(risk_pct(0, 0), -1);
+        assert_eq!(risk_pct(3, 1), 25);
+        assert_eq!(risk_pct(1, 1), 50);
+        assert!(is_risky(1, 1));
+        assert!(!is_risky(3, 1));
+        assert!(!is_risky(0, 0));
+        let mid = dhaka_day_start("2026-12-29").unwrap() + 12 * 3600 * 1000;
+        assert_eq!(dhaka_month_floor(mid), dhaka_day_start("2026-12-01").unwrap());
     }
 }

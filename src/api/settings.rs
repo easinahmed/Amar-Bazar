@@ -54,8 +54,8 @@ pub async fn save_shop_settings(settings: ShopSettings) -> Result<ShopSettings, 
     crate::server::settings::save_shop(settings, &me.id).await
 }
 
-/// Admin only. Stub for now: reports missing credentials, otherwise says plainly that the
-/// live test arrives with the gateway integration. No network call is made.
+/// Admin only. Real test where feasible (bKash token grant, Nagad key parse/seal,
+/// SSLCommerz reachability); the honest result is recorded as last_test.
 #[server(input = Json)]
 pub async fn test_gateway(gateway: String) -> Result<GatewayTestResult, ServerFnError> {
     crate::server::auth::require_admin().await?;

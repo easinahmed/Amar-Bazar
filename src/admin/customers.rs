@@ -40,7 +40,12 @@ pub fn Customers() -> impl IntoView {
                 </button>
             </div>
             <Show when=move || show_add.get()>
-                <AddCustomerForm done=Callback::new(move |_| { show_add.set(false); list.refetch(); })/>
+                <div class="space-y-2">
+                    <div class="flex justify-end">
+                        <button class=BTN_GHOST on:click=move |_| show_add.set(false)>{t("Cancel", "বাতিল")}</button>
+                    </div>
+                    <AddCustomerForm done=Callback::new(move |_| { show_add.set(false); list.refetch(); })/>
+                </div>
             </Show>
             <Transition fallback=|| ()>
                 <div class="grid grid-cols-3 gap-3 lg:grid-cols-6">

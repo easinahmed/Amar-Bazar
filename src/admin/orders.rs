@@ -91,7 +91,12 @@ pub fn Orders() -> impl IntoView {
                 <a class=BTN_GHOST href=move || csv_href(&query.get())>{t("Export CSV", "CSV ডাউনলোড")}</a>
             </div>
             <Show when=move || show_new.get()>
-                <NewOrderForm reload=Callback::new(move |_| page.refetch())/>
+                <div class="space-y-2">
+                    <div class="flex justify-end">
+                        <button class=BTN_GHOST on:click=move |_| show_new.set(false)>{t("Cancel", "বাতিল")}</button>
+                    </div>
+                    <NewOrderForm reload=Callback::new(move |_| page.refetch())/>
+                </div>
             </Show>
 
             // Counts read the page resource, so they sit inside a Transition (server rendering waits on it).
@@ -220,7 +225,7 @@ pub fn Orders() -> impl IntoView {
                                 <div class="flex items-center gap-2">
                                     <button class=BTN_GHOST disabled=cur <= 1 on:click=move |_| query.update(|q| q.page = cur - 1)>"‹"</button>
                                     <span>{cur}" / "{pages.max(1)}</span>
-                                    <button class=BTN_GHOST disabled=cur as i64 >= pages on:click=move |_| query.update(|q| q.page = cur + 1)>"›"</button>
+                                    <button class=BTN_GHOST disabled={cur as i64 >= pages} on:click=move |_| query.update(|q| q.page = cur + 1)>"›"</button>
                                 </div>
                             </div>
                         }.into_any()

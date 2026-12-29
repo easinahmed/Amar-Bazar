@@ -76,7 +76,7 @@ pub fn Team() -> impl IntoView {
                     </div>
                     <div>
                         <label class=LABEL>{t("Temporary password", "অস্থায়ী পাসওয়ার্ড")}</label>
-                        <input class=INPUT type="text" required minlength="8" autocomplete="off" bind:value=password/>
+                        <input class=INPUT type="password" required minlength="8" autocomplete="off" bind:value=password/>
                     </div>
                     <div>
                         <label class=LABEL>{t("Role", "রোল")}</label>

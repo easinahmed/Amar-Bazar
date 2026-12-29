@@ -207,6 +207,7 @@ fn Composer(settings: NotificationSettings, on_sent: Callback<()>) -> impl IntoV
                     <button class=BTN_GHOST on:click=move |_| tick.update(|n| *n += 1)>
                         {t("Preview recipients", "প্রাপক দেখুন")}
                     </button>
+                    <Transition fallback=|| ()>
                     <p class="text-sm text-gray-600">
                         {move || {
                             let p = preview_counts();
@@ -217,6 +218,7 @@ fn Composer(settings: NotificationSettings, on_sent: Callback<()>) -> impl IntoV
                             }
                         }}
                     </p>
+                    </Transition>
                     <button
                         class="ml-auto bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-50"
                         disabled=move || send.pending().get() || message.get().trim().is_empty()

@@ -811,7 +811,7 @@ pub fn SearchPage() -> impl IntoView {
 #[component]
 pub fn CheckoutPage() -> impl IntoView {
     use crate::api::orders::{place_order, CartLine, OrderInput};
-    use crate::api::payments::{get_public_shop_settings, start_payment};
+    use crate::api::payments::start_payment;
     use crate::model::Shipping;
     let cart = use_cart();
     let content = use_content();
@@ -1041,7 +1041,7 @@ pub fn CheckoutPage() -> impl IntoView {
 /// shows the outcome and offers a retry (phone-checked) when unpaid.
 #[component]
 pub fn PaymentResultPage() -> impl IntoView {
-    use crate::api::payments::{get_public_shop_settings, payment_state, start_payment};
+    use crate::api::payments::{payment_state, start_payment};
     let query = use_query_map();
     let order_id = move || query.read().get("order").unwrap_or_default();
     let status = move || query.read().get("status").unwrap_or_default();

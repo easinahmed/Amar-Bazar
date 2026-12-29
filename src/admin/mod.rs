@@ -392,6 +392,10 @@ pub fn AdminLayout() -> impl IntoView {
     view! {
         <Title text="Admin — Amar Bazar"/>
         <div class="min-h-screen bg-gray-50 text-ink">
+            // Every resource read below this boundary must sit inside its
+            // own Transition in the component that created the resource.
+            // A read outside one suspends to here, recreating Shell+page
+            // (and their Resources) on resolve: infinite SSR loop.
             <Transition fallback=Loading>
                 {move || me.get().map(|r| match r {
                     Ok(Some(u)) if u.is_staff() => view! { <Shell user=u/> }.into_any(),
@@ -443,6 +447,35 @@ fn Shell(user: PublicUser) -> impl IntoView {
     });
     let l = expect_context::<Lang>().0;
     let collapsed = RwSignal::new(false);
+    let dark = RwSignal::new(false);
+    let palette = RwSignal::new(false);
+    let palette_q = RwSignal::new(String::new());
+    Effect::new(move |_| {
+        #[cfg(feature = "hydrate")]
+        if let Some(s) = window().local_storage().ok().flatten() {
+            dark.set(s.get_item("admin_dark").ok().flatten().as_deref() == Some("1"));
+        }
+    });
+    let toggle_dark = move |_| {
+        dark.update(|d| *d = !*d);
+        #[cfg(feature = "hydrate")]
+        if let Some(s) = window().local_storage().ok().flatten() {
+            let _ = s.set_item("admin_dark", if dark.get_untracked() { "1" } else { "0" });
+        }
+    };
+    #[cfg(feature = "hydrate")]
+    {
+        use leptos::ev::keydown;
+        use leptos::prelude::window_event_listener;
+        let _ = window_event_listener(keydown, move |ev| {
+            if (ev.meta_key() || ev.ctrl_key()) && ev.key().eq_ignore_ascii_case("k") {
+                ev.prevent_default();
+                palette.update(|v| *v = !*v);
+            } else if ev.key() == "Escape" {
+                palette.set(false);
+            }
+        });
+    }
     Effect::new(move |_| {
         #[cfg(feature = "hydrate")]
         if let Some(s) = window().local_storage().ok().flatten() {
@@ -472,7 +505,7 @@ fn Shell(user: PublicUser) -> impl IntoView {
         }
     };
     view! {
-        <div class="flex min-h-screen">
+        <div class=move || if dark.get() { "admin-dark flex min-h-screen" } else { "flex min-h-screen" }>
             <aside class=move || format!("sticky top-0 hidden h-screen shrink-0 flex-col overflow-y-auto bg-forest p-4 md:flex {}", if collapsed.get() { "w-[4.5rem]" } else { "w-60" })>
                 <a href="/" class="mb-6 flex items-center gap-2 px-2 text-white">
                     <span class="grid h-9 w-9 shrink-0 place-items-center bg-brand"><Icon d=ic::HOME cls="w-5 h-5"/></span>
@@ -509,6 +542,8 @@ fn Shell(user: PublicUser) -> impl IntoView {
                 <header class="sticky top-0 z-30 flex items-center gap-3 border-b border-gray-200 bg-white/90 px-4 py-3 backdrop-blur">
                     <span class="font-bold text-brand md:hidden">"Admin"</span>
                     <div class="ml-auto flex items-center gap-3">
+                        <button class=BTN_GHOST title="Command palette (Ctrl+K)" on:click=move |_| palette.set(true)>"⌘K"</button>
+                        <button class=BTN_GHOST title="Dark mode" on:click=toggle_dark>{move || if dark.get() { "Light" } else { "Dark" }}</button>
                         <Bell/>
                         <LangSwitch/>
                         <span class="hidden text-sm text-gray-600 sm:inline">{user.full_name.clone()}" · "{user.role.clone()}</span>
@@ -522,6 +557,25 @@ fn Shell(user: PublicUser) -> impl IntoView {
                     <Outlet/>
                 </main>
             </div>
+            <Show when=move || palette.get()>
+                <div class="fixed inset-0 z-50 bg-black/50 p-4" on:click=move |_| palette.set(false)>
+                    <div class="mx-auto mt-16 max-w-lg bg-white p-3 shadow-xl" on:click=move |ev| ev.stop_propagation()>
+                        <input class=INPUT placeholder="Go to…" bind:value=palette_q/>
+                        <div class="mt-2 max-h-80 overflow-y-auto">
+                            {NAV_GROUPS.iter().flat_map(|g| g.items.iter()).filter(|i| visible(i)).map(|i| {
+                                let href = i.href;
+                                view! {
+                                    <Show when=move || palette_q.get().is_empty() || i.en.to_lowercase().contains(&palette_q.get().to_lowercase())>
+                                        <a href=href class="block px-3 py-2 text-sm hover:bg-gray-100" on:click=move |_| { palette.set(false); palette_q.set(String::new()); }>
+                                            {move || if l.get() { i.bn } else { i.en }}
+                                        </a>
+                                    </Show>
+                                }
+                            }).collect_view()}
+                        </div>
+                    </div>
+                </div>
+            </Show>
         </div>
     }
 }
@@ -543,6 +597,7 @@ fn Bell() -> impl IntoView {
         });
     };
     view! {
+        <Transition fallback=|| view! { <div class="relative"><span class="grid h-9 w-9 place-items-center border border-gray-300 bg-white text-ink"><Icon d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" cls="w-5 h-5"/></span></div> }>
         <div class="relative">
             <button
                 class="relative grid h-9 w-9 place-items-center border border-gray-300 bg-white text-ink hover:border-brand hover:text-brand"
@@ -604,6 +659,7 @@ fn Bell() -> impl IntoView {
                 </div>
             </Show>
         </div>
+        </Transition>
     }
 }
 

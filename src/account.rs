@@ -87,6 +87,7 @@ fn RetryPayment(order_id: String, phone: String) -> impl IntoView {
         <div class="mt-3">
             <p class="text-sm font-semibold">"অনলাইন পেমেন্ট বাকি আছে — আবার চেষ্টা করুন:"</p>
             <div class="mt-2 flex flex-wrap gap-2">
+                <Transition fallback=|| ()>
                 {move || shop.get().and_then(Result::ok).map(|s| s.gateways).unwrap_or_default().into_iter().map(|g| {
                     let gw = g.gateway.clone();
                     view! {
@@ -96,6 +97,7 @@ fn RetryPayment(order_id: String, phone: String) -> impl IntoView {
                         </button>
                     }
                 }).collect_view()}
+                </Transition>
             </div>
             <Show when=move || !error.read().is_empty()><p class="mt-2 text-sm text-red-600">{move || error.get()}</p></Show>
         </div>
@@ -225,11 +227,13 @@ pub fn TrackOrderPage() -> impl IntoView {
 fn GoogleButton() -> impl IntoView {
     let enabled = Resource::new(|| (), |_| google_enabled());
     view! {
+        <Transition fallback=|| ()>
         {move || enabled.get().and_then(Result::ok).filter(|on| *on).map(|_| view! {
             <a href="/api/auth/google" class="block w-full border border-gray-300 bg-white px-4 py-2.5 text-center text-sm font-semibold text-ink hover:border-brand">
                 "Google দিয়ে সাইন ইন করুন"
             </a>
         })}
+        </Transition>
     }
 }
 

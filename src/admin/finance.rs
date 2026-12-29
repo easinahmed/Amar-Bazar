@@ -470,7 +470,7 @@ fn Transactions(version: RwSignal<i64>) -> impl IntoView {
                                 <div class="flex items-center gap-2 text-sm">
                                     <button class=BTN_GHOST disabled=cur <= 1 on:click=move |_| query.update(|q| q.page = cur - 1)>"‹"</button>
                                     <span>{cur}" / "{pages.max(1)}</span>
-                                    <button class=BTN_GHOST disabled=cur as i64 >= pages on:click=move |_| query.update(|q| q.page = cur + 1)>"›"</button>
+                                    <button class=BTN_GHOST disabled={cur as i64 >= pages} on:click=move |_| query.update(|q| q.page = cur + 1)>"›"</button>
                                 </div>
                             </div>
                         }.into_any()

@@ -166,9 +166,11 @@ pub fn Tasks() -> impl IntoView {
                 <select class=format!("{INPUT} w-44") prop:value=move || query.read().assignee_id.clone()
                     on:change=move |ev| { let v = event_target_value(&ev); set_q(&move |q| q.assignee_id = v.clone()) }>
                     <option value="">{t("Any assignee", "যেকোনো দায়িত্বপ্রাপ্ত")}</option>
+                    <Transition fallback=|| ()>
                     {move || staff_options().into_iter().map(|s| view! {
                         <option value=s.id.clone()>{s.name.clone()}</option>
                     }).collect_view()}
+                    </Transition>
                 </select>
                 <select class=format!("{INPUT} w-40") prop:value=move || query.read().priority.clone()
                     on:change=move |ev| { let v = event_target_value(&ev); set_q(&move |q| q.priority = v.clone()) }>
@@ -195,9 +197,11 @@ pub fn Tasks() -> impl IntoView {
                             <select class=INPUT prop:value=move || n_assignee.get()
                                 on:change=move |ev| n_assignee.set(event_target_value(&ev))>
                                 <option value="">{t("Unassigned", "দায়িত্ব দেওয়া হয়নি")}</option>
+                                <Transition fallback=|| ()>
                                 {move || staff_options().into_iter().map(|s| view! {
                                     <option value=s.id.clone()>{format!("{} ({})", s.name, s.role)}</option>
                                 }).collect_view()}
+                                </Transition>
                             </select>
                         </div>
                         <div class="sm:col-span-2 lg:col-span-3">

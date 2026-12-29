@@ -1285,6 +1285,7 @@ fn OrderForm(
                                 nagad_detail.get_value(),
                             ))}
                             {online_on.then(|| view! {
+                                <Transition fallback=|| ()>
                                 {move || {
                                     let shop = shop.get().and_then(Result::ok).unwrap_or_default();
                                     let gateways = shop.gateways_for("landing");
@@ -1310,6 +1311,7 @@ fn OrderForm(
                                         }).collect_view().into_any()
                                     }
                                 }}
+                                </Transition>
                             })}
                         </div>
                     </div>

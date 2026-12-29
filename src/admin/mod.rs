@@ -41,7 +41,7 @@ pub use settings::{PaymentSettingsPage, SettingsPage};
 pub use tasks::Tasks;
 pub use team::Team;
 
-use crate::api::auth::{login, logout, me};
+use crate::api::auth::{logout, me};
 use crate::model::PublicUser;
 use crate::ui::{ic, Icon};
 use leptos::prelude::*;
@@ -628,40 +628,39 @@ fn NotStaff() -> impl IntoView {
 
 #[component]
 fn Login() -> impl IntoView {
-    let me = expect_context::<MeResource>();
-    let email = RwSignal::new(String::new());
-    let password = RwSignal::new(String::new());
-    let error = RwSignal::new(String::new());
-    let act = Action::new(|(e, p): &(String, String)| login(e.clone(), p.clone()));
-    Effect::new(move |_| match act.value().get() {
-        Some(Ok(_)) => me.refetch(),
-        Some(Err(e)) => error.set(err_text(&e)),
-        None => {}
-    });
-    let signin = t("Sign in", "সাইন ইন");
-    let submit = move |ev: leptos::ev::SubmitEvent| {
-        ev.prevent_default();
-        error.set(String::new());
-        act.dispatch((email.get(), password.get()));
+    // Plain form POST to /api/admin-login (see server::routes::admin_login):
+    // sign-in must not depend on WASM hydration finishing first, or an early
+    // submit native-reloads /admin and lands back here with no error shown.
+    // A failed attempt redirects back with ?error=invalid|disabled.
+    let search = use_location().search;
+    let error = move || {
+        let s = search.get();
+        if s.contains("error=disabled") {
+            Some(t("Your account has been disabled. Please contact support.", "আপনার অ্যাকাউন্ট বন্ধ করা হয়েছে। সাপোর্টে যোগাযোগ করুন।")())
+        } else if s.contains("error=invalid") {
+            Some(t("Invalid email or password", "ইমেইল বা পাসওয়ার্ড ভুল")())
+        } else {
+            None
+        }
     };
     view! {
         <div class="grid min-h-screen place-items-center bg-forest p-4">
-            <form on:submit=submit class="w-full max-w-sm space-y-4 bg-white p-6 shadow-xl">
+            <form method="post" action="/api/admin-login" class="w-full max-w-sm space-y-4 bg-white p-6 shadow-xl">
                 <div class="flex items-center justify-between">
                     <h1 class="text-xl font-bold">{t("Admin sign in", "অ্যাডমিন সাইন ইন")}</h1>
                     <LangSwitch/>
                 </div>
                 <div>
                     <label class=LABEL for="email">{t("Email", "ইমেইল")}</label>
-                    <input id="email" type="email" required autocomplete="username" class=INPUT bind:value=email/>
+                    <input id="email" name="email" type="email" required autocomplete="username" class=INPUT/>
                 </div>
                 <div>
                     <label class=LABEL for="password">{t("Password", "পাসওয়ার্ড")}</label>
-                    <input id="password" type="password" required autocomplete="current-password" class=INPUT bind:value=password/>
+                    <input id="password" name="password" type="password" required autocomplete="current-password" class=INPUT/>
                 </div>
-                <ErrorLine msg=error/>
-                <button type="submit" class="w-full bg-brand py-2.5 font-semibold text-white hover:bg-brand-dark disabled:opacity-60" disabled=move || act.pending().get()>
-                    {move || if act.pending().get() { "…" } else { signin() }}
+                {move || error().map(|e| view! { <p role="alert" class=" bg-red-50 px-3 py-2 text-sm text-red-700">{e}</p> })}
+                <button type="submit" class="w-full bg-brand py-2.5 font-semibold text-white hover:bg-brand-dark">
+                    {t("Sign in", "সাইন ইন")}
                 </button>
             </form>
         </div>

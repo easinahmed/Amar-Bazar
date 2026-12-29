@@ -165,6 +165,44 @@ pub async fn ssl_cancel(Form(params): Form<HashMap<String, String>>) -> Response
     axum::response::Redirect::to(&super::payments::ssl_callback("cancel", &params).await).into_response()
 }
 
+// ---------- Admin sign-in (plain form, no hydration needed) ----------
+
+#[derive(serde::Deserialize)]
+pub struct AdminLoginForm {
+    email: String,
+    password: String,
+}
+
+/// POST /api/admin-login — the admin sign-in form posts here directly instead
+/// of calling the `login` server function from hydrated WASM. The form is
+/// server-rendered and clickable long before the multi-MB WASM bundle loads
+/// (especially over a slow proxy); a submit in that window used to fall back
+/// to a native GET reload of /admin with no credentials sent, landing the
+/// user back on the sign-in page with no error. A plain form POST works
+/// with or without hydration: success sets the session cookie and redirects
+/// to /admin (SSR then renders the dashboard), failure redirects back with
+/// ?error= so the page can say what went wrong.
+pub async fn admin_login(Form(form): Form<AdminLoginForm>) -> Response {
+    use super::auth::{session_cookie, verify_password, UserDoc};
+    use super::db::{col, USERS};
+    let back = |err: &str| axum::response::Redirect::to(&format!("/admin?error={err}")).into_response();
+    let user = col::<UserDoc>(USERS)
+        .find_one(bson::doc! { "email": form.email.trim().to_lowercase() })
+        .await
+        .ok()
+        .flatten()
+        .filter(|u| verify_password(&form.password, &u.password_hash));
+    let Some(user) = user else { return back("invalid") };
+    if !user.is_active {
+        return back("disabled");
+    }
+    let mut resp = axum::response::Redirect::to("/admin").into_response();
+    if let Ok(v) = axum::http::HeaderValue::from_str(&session_cookie(&user)) {
+        resp.headers_mut().append(header::SET_COOKIE, v);
+    }
+    resp
+}
+
 // ---------- Phase 10: service worker + Google sign-in ----------
 
 /// GET /sw.js — the push service worker, served from the root so its scope is the

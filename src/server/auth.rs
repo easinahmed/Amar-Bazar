@@ -174,9 +174,15 @@ fn set_cookie(value: String) {
     }
 }
 
-pub fn start_session(user: &UserDoc) {
+/// The Set-Cookie value for a fresh session (also used by the plain-form
+/// admin login route, which sets it on a redirect response).
+pub fn session_cookie(user: &UserDoc) -> String {
     let secure = if std::env::var("COOKIE_SECURE").as_deref() == Ok("1") { "; Secure" } else { "" };
-    set_cookie(format!("token={}; HttpOnly; Path=/; Max-Age={}; SameSite=Lax{secure}", issue_token(user), SESSION_DAYS * 86400));
+    format!("token={}; HttpOnly; Path=/; Max-Age={}; SameSite=Lax{secure}", issue_token(user), SESSION_DAYS * 86400)
+}
+
+pub fn start_session(user: &UserDoc) {
+    set_cookie(session_cookie(user));
 }
 
 pub fn end_session() {

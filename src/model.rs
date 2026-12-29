@@ -289,10 +289,22 @@ pub struct PaymentInfo {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct CourierInfo {
+    /// steadfast | pathao
     pub provider: String,
     pub consignment_id: String,
     pub tracking_code: String,
+    /// Last status the courier reported (their wording).
     pub status: String,
+    /// Cash the courier collects on delivery; 0 when already paid.
+    pub cod_amount: i64,
+    pub dispatched_at: i64,
+    /// Pathao delivery area, chosen in the panel before dispatch.
+    pub pathao_city_id: i64,
+    pub pathao_zone_id: i64,
+    pub pathao_area_id: i64,
+    pub pathao_city_name: String,
+    pub pathao_zone_name: String,
+    pub pathao_area_name: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -563,6 +575,146 @@ pub struct GatewayTestResult {
     pub tested_at: i64,
 }
 
+// ---------- courier (Steadfast / Pathao) + fraud check ----------
+
+/// Credential field keys per courier provider, in display order. Like gateway credentials,
+/// values live server-side only and reach the client masked.
+pub const COURIER_FIELDS: [(&str, &[&str]); 2] = [
+    ("steadfast", &["api_key", "secret_key"]),
+    ("pathao", &["client_id", "client_secret", "username", "password", "store_id"]),
+];
+
+pub fn courier_fields(provider: &str) -> Option<&'static [&'static str]> {
+    COURIER_FIELDS.iter().find(|(p, _)| *p == provider).map(|(_, f)| *f)
+}
+
+pub fn courier_name(provider: &str) -> &'static str {
+    match provider {
+        "steadfast" => "Steadfast",
+        "pathao" => "Pathao",
+        _ => "Courier",
+    }
+}
+
+/// One document per provider in `courier_settings` (`_id` = provider key).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct CourierSettings {
+    #[serde(rename = "_id")]
+    pub id: String,
+    pub enabled: bool,
+    pub is_default: bool,
+    /// Credential key -> value. Masked in anything sent to the client; on save an empty or
+    /// masked value means "keep the stored one".
+    pub credentials: BTreeMap<String, String>,
+    /// API base URL override; empty uses the provider's public API.
+    pub base_url: String,
+    /// Parcel weight sent to Pathao, kg.
+    pub weight_kg: f64,
+    pub last_test_at: i64,
+    pub last_test_result: String,
+    pub updated_at: i64,
+    pub updated_by: String,
+}
+
+impl Default for CourierSettings {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            enabled: false,
+            is_default: false,
+            credentials: BTreeMap::new(),
+            base_url: String::new(),
+            weight_kg: 0.5,
+            last_test_at: 0,
+            last_test_result: String::new(),
+            updated_at: 0,
+            updated_by: String::new(),
+        }
+    }
+}
+
+impl CourierSettings {
+    pub fn new(provider: &str) -> Self {
+        Self { id: provider.to_string(), ..Default::default() }
+    }
+    /// Credential keys still missing a value.
+    pub fn missing(&self) -> Vec<&'static str> {
+        courier_fields(&self.id)
+            .unwrap_or(&[])
+            .iter()
+            .copied()
+            .filter(|f| self.credentials.get(*f).map(|v| v.trim().is_empty()).unwrap_or(true))
+            .collect()
+    }
+    pub fn configured(&self) -> bool {
+        self.enabled && self.missing().is_empty()
+    }
+    /// Copy with every credential masked — the only form that may reach the client.
+    pub fn masked(&self) -> Self {
+        let mut out = self.clone();
+        for v in out.credentials.values_mut() {
+            *v = mask_secret(v);
+        }
+        out
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct CourierTestResult {
+    pub provider: String,
+    pub ok: bool,
+    pub message: String,
+    pub tested_at: i64,
+}
+
+/// A Pathao city / zone / area option.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct PathaoPlace {
+    pub id: i64,
+    pub name: String,
+}
+
+/// Courier page: masked settings, dispatch tiles and the quick-dispatch list.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct CourierOverview {
+    pub settings: Vec<CourierSettings>,
+    pub ready_to_ship: u64,
+    pub sent_steadfast: u64,
+    pub sent_pathao: u64,
+    pub with_courier: u64,
+    /// Confirmed / Processing orders waiting for dispatch, newest first.
+    pub quick_dispatch: Vec<Order>,
+}
+
+/// One cached fraud check per phone per Dhaka day (`_id` = "phone:YYYY-MM-DD").
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct FraudCheck {
+    #[serde(rename = "_id")]
+    pub id: String,
+    /// Normalised phone (last 11 digits).
+    pub phone: String,
+    pub day: String,
+    /// Safe | Call first | High risk
+    pub verdict: String,
+    pub reasons: Vec<String>,
+    /// This shop's history for the phone.
+    pub own_total: i64,
+    pub own_delivered: i64,
+    pub own_cancelled: i64,
+    /// Delivered share of finished orders, percent; -1 when nothing has finished yet.
+    pub success_pct: i64,
+    /// What the courier fraud API said, when it could be asked.
+    pub courier_detail: String,
+    /// Where the verdict came from, e.g. ["own history", "steadfast"].
+    pub sources: Vec<String>,
+    pub checked_at: i64,
+}
+
 /// Formats ৳1,940.
 pub fn tk(n: i64) -> String {
     let s = n.abs().to_string();
@@ -597,6 +749,22 @@ mod tests {
         assert_eq!(p.masked().bkash.credentials["app_secret"], "••••alue");
         assert_eq!(p.unpaid_expiry_minutes, 60);
         assert!(ShopSettings::default().cod_enabled);
+    }
+
+    #[test]
+    fn courier_settings_mask_and_missing() {
+        let mut s = CourierSettings::new("steadfast");
+        assert_eq!(s.missing(), vec!["api_key", "secret_key"]);
+        assert!(!s.configured());
+        s.credentials.insert("api_key".into(), "key-1234".into());
+        s.credentials.insert("secret_key".into(), "secret-9876".into());
+        s.enabled = true;
+        assert!(s.configured());
+        let m = s.masked();
+        assert_eq!(m.credentials["api_key"], "••••1234");
+        assert_eq!(m.credentials["secret_key"], "••••9876");
+        assert_eq!(CourierSettings::new("pathao").weight_kg, 0.5);
+        assert!(courier_fields("bogus").is_none());
     }
 
     #[test]

@@ -2,6 +2,7 @@
 //! frontend calls with shared types; bodies run only on the server.
 pub mod auth;
 pub mod catalog;
+pub mod courier;
 pub mod customers;
 pub mod dashboard;
 pub mod orders;

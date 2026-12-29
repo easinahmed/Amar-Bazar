@@ -2,18 +2,22 @@
 //! customers and reviews. Every label is English + Bangla; the switch is kept in localStorage.
 
 mod catalog;
+mod courier;
 mod customers;
 mod dashboard;
 mod orders;
+mod print;
 mod products;
 mod reviews;
 mod settings;
 mod team;
 
 pub use catalog::{Brands, Categories};
+pub use courier::{CourierPage, CourierPanel, FraudPanel};
 pub use customers::{CustomerDetailPage, Customers};
 pub use dashboard::Dashboard;
 pub use orders::{OrderDetailPage, Orders};
+pub use print::PrintOrdersPage;
 pub use products::{ProductEdit, Products};
 pub use reviews::Reviews;
 pub use settings::{PaymentSettingsPage, SettingsPage};
@@ -267,7 +271,16 @@ pub const NAV_GROUPS: &[NavGroup] = &[
         ],
     },
     NavGroup { en: "Content", bn: "কনটেন্ট", items: &[] },
-    NavGroup { en: "Operations", bn: "অপারেশন", items: &[] },
+    NavGroup {
+        en: "Operations",
+        bn: "অপারেশন",
+        items: &[item(
+            "/admin/courier",
+            "Courier",
+            "কুরিয়ার",
+            "M1 3h15v13H1zM16 8h4l3 3v5h-7zM5.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM18.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
+        )],
+    },
     NavGroup {
         en: "System",
         bn: "সিস্টেম",

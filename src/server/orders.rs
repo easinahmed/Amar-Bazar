@@ -1,8 +1,8 @@
 //! The single path for saving an order and changing its status, plus the admin list filters.
 
-use super::db::{col, now_ms, regex_escape, ORDERS};
+use super::db::{col, find_vec, new_id, now_ms, regex_escape, ORDERS, PRODUCTS};
 use super::stock;
-use crate::api::orders::OrderQuery;
+use crate::api::orders::{OrderInput, OrderQuery};
 use crate::model::*;
 use crate::rules;
 use bson::{doc, Bson, Document};
@@ -140,14 +140,16 @@ pub fn filters(q: &OrderQuery) -> (Document, Document) {
         other => and.push(Bson::Document(doc! { "payment_method": other })),
     }
     let base = if and.is_empty() { doc! {} } else { doc! { "$and": and.clone() } };
-    let statuses = rules::tab_statuses(&q.status);
-    let filter = if statuses.is_empty() {
-        base.clone()
-    } else {
-        let mut all = and;
+    // Stat tile wins; the old status tab still works for saved links.
+    let statuses: &[&str] = if !q.tile.is_empty() { rules::tile_statuses(&q.tile) } else { rules::tab_statuses(&q.status) };
+    let mut all = and;
+    if !statuses.is_empty() {
         all.push(Bson::Document(doc! { "status": { "$in": statuses.to_vec() } }));
-        doc! { "$and": all }
-    };
+    }
+    if q.tile == "today" {
+        all.push(Bson::Document(doc! { "created_at": { "$gte": rules::dhaka_day_floor(now_ms()) } }));
+    }
+    let filter = if all.is_empty() { doc! {} } else { doc! { "$and": all } };
     (base, filter)
 }
 
@@ -158,6 +160,145 @@ pub fn sort_of(s: &str) -> Document {
         "total" => doc! { "total": 1, "_id": 1 },
         _ => doc! { "created_at": -1, "_id": -1 },
     }
+}
+
+/// Staff overrides for a panel-created order; defaults are the storefront checkout's.
+#[derive(Clone, Debug, Default)]
+pub struct CreateOpts {
+    /// None = fee by district.
+    pub delivery_fee: Option<i64>,
+    /// None = coupon discount.
+    pub discount: Option<i64>,
+    /// cash-on-delivery | bkash | nagad
+    pub payment_method: String,
+    pub transaction_id: String,
+    pub sender_number: String,
+    /// Starting status; empty = Processing (storefront).
+    pub status: String,
+    pub staff_note: String,
+    /// Who created it, for the status history (panel orders).
+    pub by: Actor,
+}
+
+/// The one order-creation path: storefront checkout and the panel's manual order both land
+/// here. Prices come from the catalog, stock is reserved atomically, and a failed insert
+/// gives the stock back.
+pub async fn create_order(input: &OrderInput, customer_id: &str, opts: &CreateOpts) -> Result<Order, String> {
+    use std::collections::HashMap;
+    if input.items.is_empty() {
+        return Err("Your cart is empty".into());
+    }
+    if input.items.len() > rules::MAX_ORDER_LINES {
+        return Err("Too many items in one order".into());
+    }
+    if input.items.iter().any(|i| i.quantity < 1 || i.quantity > rules::MAX_ITEM_QUANTITY) {
+        return Err(format!("Quantity must be between 1 and {}", rules::MAX_ITEM_QUANTITY));
+    }
+    let ids: Vec<String> = input.items.iter().map(|i| i.product_id.clone()).collect();
+    let products = find_vec(&col::<Product>(PRODUCTS), doc! { "_id": { "$in": &ids }, "is_active": true }, None, None)
+        .await
+        .map_err(|e| e.to_string())?;
+    let by_id: HashMap<&str, &Product> = products.iter().map(|p| (p.id.as_str(), p)).collect();
+    let mut items = vec![];
+    for line in &input.items {
+        let Some(p) = by_id.get(line.product_id.as_str()) else {
+            return Err("Some products in your cart are no longer available. Please update your cart.".into());
+        };
+        let mut item = OrderItem {
+            product_id: p.id.clone(),
+            name: p.name.clone(),
+            image: p.images.first().cloned().unwrap_or_default(),
+            price: p.price,
+            quantity: line.quantity,
+            cost_price: p.cost_price,
+            ..Default::default()
+        };
+        if !p.variants.is_empty() {
+            let Some(v) = p.variants.iter().find(|v| v.id == line.variant_id && v.is_active) else {
+                return Err(format!("Choose the options for {}", p.name));
+            };
+            let kind = |k: &str| p.options.iter().find(|o| o.kind == k).and_then(|o| v.attrs.get(&o.name)).cloned().unwrap_or_default();
+            item.variant_id = v.id.clone();
+            item.variant_label = v.label.clone();
+            item.sku = v.sku.clone();
+            item.price = v.price;
+            item.size = kind("size");
+            item.color = kind("color");
+            item.cost_price = if v.cost_price > 0 { v.cost_price } else { p.cost_price };
+            if let Some(img) = v.images.first() {
+                item.image = img.clone();
+            }
+        }
+        items.push(item);
+    }
+
+    let s = &input.shipping;
+    let shipping = Shipping {
+        full_name: rules::clean(&s.full_name, 100),
+        phone: rules::phone_key(&s.phone),
+        email: rules::clean(&s.email, 254).to_lowercase(),
+        address: rules::clean(&s.address, 300),
+        district: rules::clean(&s.district, 60),
+        thana: rules::clean(&s.thana, 60),
+    };
+    if shipping.full_name.is_empty() || shipping.address.len() < 5 || shipping.district.is_empty() {
+        return Err("Name, phone, address and district are required".into());
+    }
+    if !rules::valid_mobile(&shipping.phone) {
+        return Err("Enter a valid mobile number (01XXXXXXXXX)".into());
+    }
+    if !shipping.email.is_empty() && !rules::is_email(&shipping.email) {
+        return Err("Please enter a valid email address".into());
+    }
+    let subtotal: i64 = items.iter().map(|i| i.price * i.quantity).sum();
+    let delivery = opts.delivery_fee.map(|f| f.max(0)).unwrap_or_else(|| rules::delivery_fee(&shipping.district));
+    let discount = opts.discount.map(|d| d.max(0)).unwrap_or_else(|| rules::coupon_discount(&input.coupon_code, subtotal)).min(subtotal);
+    let payment_method = if opts.payment_method.is_empty() { "cash-on-delivery".to_string() } else { opts.payment_method.clone() };
+    let payment = if matches!(payment_method.as_str(), "bkash" | "nagad") && !opts.transaction_id.trim().is_empty() {
+        Some(PaymentInfo {
+            status: "unverified".into(),
+            transaction_id: rules::clean(&opts.transaction_id, 60),
+            number: rules::clean(&opts.sender_number, 20),
+            ..Default::default()
+        })
+    } else {
+        None
+    };
+    let status = if opts.status.is_empty() { "Processing".to_string() } else { opts.status.clone() };
+
+    stock::reserve(&stock::merge_lines(&items)).await.map_err(|e| e.to_string())?;
+    let now = now_ms();
+    let order = Order {
+        id: new_id(),
+        order_id: new_order_id(),
+        customer_id: customer_id.to_string(),
+        customer_name: shipping.full_name.clone(),
+        phone: shipping.phone.clone(),
+        phone_digits: shipping.phone.clone(),
+        email: shipping.email.clone(),
+        shipping,
+        items,
+        subtotal,
+        delivery_fee: delivery,
+        discount,
+        coupon_code: if discount > 0 && opts.discount.is_none() { input.coupon_code.trim().to_uppercase() } else { String::new() },
+        total: subtotal + delivery - discount,
+        status: status.clone(),
+        payment_method,
+        payment,
+        notes: rules::clean(&input.notes, 500),
+        staff_note: rules::clean(&opts.staff_note, 1000),
+        stock_reserved: true,
+        status_history: vec![StatusEvent { status, at: now, by: opts.by.clone(), ..Default::default() }],
+        created_at: now,
+        updated_at: now,
+        ..Default::default()
+    };
+    if let Err(e) = col::<Order>(ORDERS).insert_one(&order).await {
+        stock::release(&stock::merge_lines(&order.items)).await;
+        return Err(e.to_string());
+    }
+    Ok(order)
 }
 
 pub fn new_order_id() -> String {

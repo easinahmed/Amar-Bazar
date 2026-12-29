@@ -2,6 +2,7 @@
 pub mod analytics;
 pub mod auth;
 pub mod cloudinary;
+pub mod courier;
 pub mod db;
 pub mod orders;
 pub mod routes;

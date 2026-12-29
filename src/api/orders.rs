@@ -20,13 +20,33 @@ pub struct OrderInput {
     pub coupon_code: String,
 }
 
+/// Panel-created order: same lines/shipping as checkout, plus staff choices.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ManualOrderInput {
+    pub items: Vec<CartLine>,
+    pub shipping: Shipping,
+    pub notes: String,
+    /// None = fee by district.
+    pub delivery_fee: Option<i64>,
+    pub discount: i64,
+    /// cash-on-delivery | bkash | nagad
+    pub payment_method: String,
+    pub transaction_id: String,
+    pub sender_number: String,
+    /// pending | confirmed | Processing
+    pub status: String,
+}
+
 /// The admin list's filters; also the CSV export's query string.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct OrderQuery {
     pub q: String,
-    /// Tab: processing | shipped | delivered | cancelled | "" (all).
+    /// Tab: processing | shipped | delivered | cancelled | "" (all). Legacy; tile wins.
     pub status: String,
+    /// Stat tile: "" (all) | today | to_pack | with_courier | reached | wont_deliver.
+    pub tile: String,
     /// YYYY-MM-DD in Dhaka.
     pub from: String,
     pub to: String,
@@ -45,6 +65,12 @@ pub struct TabCounts {
     pub shipped: u64,
     pub delivered: u64,
     pub cancelled: u64,
+    /// Stat tiles: created today (Dhaka), confirmed+Processing, Shipped, Delivered, Cancelled.
+    pub today: u64,
+    pub to_pack: u64,
+    pub with_courier: u64,
+    pub reached: u64,
+    pub wont_deliver: u64,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -103,112 +129,12 @@ pub const MAX_BULK: usize = 100;
 /// Prices, delivery fee and discount come from the server only; stock is reserved atomically.
 #[server(input = Json)]
 pub async fn place_order(input: OrderInput) -> Result<Order, ServerFnError> {
-    use crate::rules::*;
-    use crate::server::db::*;
-    use crate::server::{auth, orders, stock};
-    use std::collections::HashMap;
-    let user = auth::current_user().await;
-    if input.items.is_empty() {
-        return Err(super::err("Your cart is empty"));
-    }
-    if input.items.len() > MAX_ORDER_LINES {
-        return Err(super::err("Too many items in one order"));
-    }
-    if input.items.iter().any(|i| i.quantity < 1 || i.quantity > MAX_ITEM_QUANTITY) {
-        return Err(super::err(format!("Quantity must be between 1 and {MAX_ITEM_QUANTITY}")));
-    }
-    let ids: Vec<String> = input.items.iter().map(|i| i.product_id.clone()).collect();
-    let products = find_vec(&col::<Product>(PRODUCTS), bson::doc! { "_id": { "$in": &ids }, "is_active": true }, None, None)
+    let user = crate::server::auth::current_user().await;
+    let customer_id = user.as_ref().map(|u| u.id.clone()).unwrap_or_default();
+    let order = crate::server::orders::create_order(&input, &customer_id, &Default::default())
         .await
-        .map_err(super::db_err)?;
-    let by_id: HashMap<&str, &Product> = products.iter().map(|p| (p.id.as_str(), p)).collect();
-    let mut items = vec![];
-    for line in &input.items {
-        let Some(p) = by_id.get(line.product_id.as_str()) else {
-            return Err(super::err("Some products in your cart are no longer available. Please update your cart."));
-        };
-        let mut item = OrderItem {
-            product_id: p.id.clone(),
-            name: p.name.clone(),
-            image: p.images.first().cloned().unwrap_or_default(),
-            price: p.price,
-            quantity: line.quantity,
-            cost_price: p.cost_price,
-            ..Default::default()
-        };
-        if !p.variants.is_empty() {
-            let Some(v) = p.variants.iter().find(|v| v.id == line.variant_id && v.is_active) else {
-                return Err(super::err(format!("Choose the options for {}", p.name)));
-            };
-            let kind = |k: &str| p.options.iter().find(|o| o.kind == k).and_then(|o| v.attrs.get(&o.name)).cloned().unwrap_or_default();
-            item.variant_id = v.id.clone();
-            item.variant_label = v.label.clone();
-            item.sku = v.sku.clone();
-            item.price = v.price;
-            item.size = kind("size");
-            item.color = kind("color");
-            item.cost_price = if v.cost_price > 0 { v.cost_price } else { p.cost_price };
-            if let Some(img) = v.images.first() {
-                item.image = img.clone();
-            }
-        }
-        items.push(item);
-    }
-
-    let s = input.shipping;
-    let shipping = Shipping {
-        full_name: clean(&s.full_name, 100),
-        phone: phone_key(&s.phone),
-        email: clean(&s.email, 254).to_lowercase(),
-        address: clean(&s.address, 300),
-        district: clean(&s.district, 60),
-        thana: clean(&s.thana, 60),
-    };
-    if shipping.full_name.is_empty() || shipping.address.len() < 5 || shipping.district.is_empty() {
-        return Err(super::err("Name, phone, address and district are required"));
-    }
-    if !valid_mobile(&shipping.phone) {
-        return Err(super::err("Enter a valid mobile number (01XXXXXXXXX)"));
-    }
-    if !shipping.email.is_empty() && !is_email(&shipping.email) {
-        return Err(super::err("Please enter a valid email address"));
-    }
-    let subtotal: i64 = items.iter().map(|i| i.price * i.quantity).sum();
-    let delivery = delivery_fee(&shipping.district);
-    let discount = coupon_discount(&input.coupon_code, subtotal).min(subtotal);
-
-    stock::reserve(&stock::merge_lines(&items)).await.map_err(super::err)?;
-    let now = now_ms();
-    let mut order = Order {
-        id: new_id(),
-        order_id: orders::new_order_id(),
-        customer_id: user.as_ref().map(|u| u.id.clone()).unwrap_or_default(),
-        customer_name: shipping.full_name.clone(),
-        phone: shipping.phone.clone(),
-        phone_digits: shipping.phone.clone(),
-        email: shipping.email.clone(),
-        shipping,
-        items,
-        subtotal,
-        delivery_fee: delivery,
-        discount,
-        coupon_code: if discount > 0 { input.coupon_code.trim().to_uppercase() } else { String::new() },
-        total: subtotal + delivery - discount,
-        status: "Processing".into(),
-        payment_method: "cash-on-delivery".into(),
-        notes: clean(&input.notes, 500),
-        stock_reserved: true,
-        status_history: vec![StatusEvent { status: "Processing".into(), at: now, ..Default::default() }],
-        created_at: now,
-        updated_at: now,
-        ..Default::default()
-    };
-    if let Err(e) = col::<Order>(ORDERS).insert_one(&order).await {
-        stock::release(&stock::merge_lines(&order.items)).await;
-        return Err(super::db_err(e));
-    }
-    order.version = 0;
-    Ok(customer_view(order))
+        .map_err(super::err)?;
+    Ok(crate::rules::customer_view(order))
 }
 
 /// The signed-in customer's orders, newest first.
@@ -276,7 +202,7 @@ pub async fn admin_orders(query: OrderQuery) -> Result<OrderPage, ServerFnError>
     let rows = {
         use futures::TryStreamExt;
         orders
-            .aggregate(vec![bson::doc! { "$match": base }, bson::doc! { "$group": { "_id": "$status", "n": { "$sum": 1 } } }])
+            .aggregate(vec![bson::doc! { "$match": base.clone() }, bson::doc! { "$group": { "_id": "$status", "n": { "$sum": 1 } } }])
             .await
             .map_err(super::db_err)?
             .try_collect::<Vec<_>>()
@@ -286,14 +212,29 @@ pub async fn admin_orders(query: OrderQuery) -> Result<OrderPage, ServerFnError>
     for r in rows {
         let n = r.get_i32("n").map(|n| n as u64).or_else(|_| r.get_i64("n").map(|n| n as u64)).unwrap_or(0);
         counts.all += n;
-        match crate::rules::status_tab(r.get_str("_id").unwrap_or("")) {
+        let status = r.get_str("_id").unwrap_or("");
+        match crate::rules::status_tab(status) {
             "processing" => counts.processing += n,
             "shipped" => counts.shipped += n,
             "delivered" => counts.delivered += n,
             "cancelled" => counts.cancelled += n,
             _ => {}
         }
+        if matches!(status, "confirmed" | "Processing") {
+            counts.to_pack += n;
+        }
     }
+    counts.with_courier = counts.shipped;
+    counts.reached = counts.delivered;
+    counts.wont_deliver = counts.cancelled;
+    // Today = created since Dhaka midnight, within the same base filters.
+    let today_from = crate::rules::dhaka_day_floor(now_ms());
+    let today_filter = if base.is_empty() {
+        bson::doc! { "created_at": { "$gte": today_from } }
+    } else {
+        bson::doc! { "$and": [base, { "created_at": { "$gte": today_from } }] }
+    };
+    counts.today = orders.count_documents(today_filter).await.map_err(super::db_err)?;
     Ok(OrderPage { items, total, page, limit, counts })
 }
 
@@ -395,4 +336,62 @@ pub async fn bulk_order_status(ids: Vec<String>, status: String, reason: String)
         report.results.push(r);
     }
     Ok(report)
+}
+
+/// Staff create an order by hand (phone/Facebook orders). Reuses the checkout core:
+/// catalog prices, atomic stock reservation; delivery charge and payment are staff-set.
+#[server(input = Json)]
+pub async fn manual_create_order(input: ManualOrderInput) -> Result<Order, ServerFnError> {
+    use crate::server::orders::{self, CreateOpts};
+    let me = crate::server::auth::require_staff().await?;
+    if !matches!(input.payment_method.as_str(), "cash-on-delivery" | "bkash" | "nagad") {
+        return Err(super::err("Payment method must be cash on delivery, bKash or Nagad"));
+    }
+    if !matches!(input.status.as_str(), "pending" | "confirmed" | "Processing") {
+        return Err(super::err("A new order starts as pending, confirmed or Processing"));
+    }
+    if input.delivery_fee.map(|f| f < 0).unwrap_or(false) || input.discount < 0 {
+        return Err(super::err("Delivery charge and discount cannot be negative"));
+    }
+    let order_input = OrderInput { items: input.items, shipping: input.shipping, notes: input.notes, coupon_code: String::new() };
+    let opts = CreateOpts {
+        delivery_fee: input.delivery_fee,
+        discount: Some(input.discount),
+        payment_method: input.payment_method,
+        transaction_id: input.transaction_id,
+        sender_number: input.sender_number,
+        status: input.status,
+        staff_note: format!("Manual order created by {}", me.full_name),
+        by: orders::actor(&me),
+    };
+    orders::create_order(&order_input, "", &opts).await.map_err(super::err)
+}
+
+/// Admin only. Stock goes back only when the goods never left (pending/confirmed/
+/// Processing); shipped or delivered parcels are gone, so deleting must not restock them.
+#[server(input = Json)]
+pub async fn delete_order(id: String) -> Result<(), ServerFnError> {
+    use crate::server::{db::*, orders, stock};
+    crate::server::auth::require_admin().await?;
+    let mut o = orders::find(&id).await.ok_or_else(|| super::err("Order not found"))?;
+    if matches!(o.status.as_str(), "pending" | "confirmed" | "Processing") && o.stock_reserved {
+        stock::release_order(&mut o).await.map_err(|e| super::err(e.to_string()))?;
+    }
+    col::<Order>(ORDERS).delete_one(bson::doc! { "_id": &o.id }).await.map_err(super::db_err)?;
+    Ok(())
+}
+
+/// Orders for the print pages, in the order the ids were given. Staff only.
+#[server(input = Json)]
+pub async fn print_orders(ids: Vec<String>) -> Result<Vec<Order>, ServerFnError> {
+    use crate::server::orders;
+    crate::server::auth::require_staff().await?;
+    let ids: Vec<String> = ids.into_iter().map(|i| i.trim().to_string()).filter(|i| !i.is_empty()).take(MAX_BULK).collect();
+    let mut out = vec![];
+    for id in ids {
+        if let Some(o) = orders::find(&id).await {
+            out.push(o);
+        }
+    }
+    Ok(out)
 }

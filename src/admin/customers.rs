@@ -106,6 +106,7 @@ fn CustomerView(d: CustomerDetail, reload: Callback<()>) -> impl IntoView {
         </div>
         <ErrorLine msg=error/>
         <div class="grid gap-4 lg:grid-cols-3">
+            <div class="space-y-4">
             <div class=format!("{CARD} space-y-3")>
                 <div class="grid grid-cols-3 gap-2 text-center text-xs">
                     <div class=" bg-gray-50 p-2"><p class="text-lg font-bold">{c.stats.total_orders}</p>{t("orders", "অর্ডার")}</div>
@@ -132,6 +133,8 @@ fn CustomerView(d: CustomerDetail, reload: Callback<()>) -> impl IntoView {
                         </div>
                     </div>
                 })}
+            </div>
+            <FraudPanel order_id=String::new() phone=c.phone.clone()/>
             </div>
             <div class=format!("{CARD} lg:col-span-2")>
                 <h2 class="mb-3 font-semibold">{t("Orders", "অর্ডার")}</h2>

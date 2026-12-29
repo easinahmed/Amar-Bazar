@@ -31,6 +31,8 @@ pub const USERS: &str = "users";
 pub const REVIEWS: &str = "reviews";
 pub const PAYMENT_SETTINGS: &str = "payment_settings";
 pub const SHOP_SETTINGS: &str = "shop_settings";
+pub const COURIER_SETTINGS: &str = "courier_settings";
+pub const FRAUD_CHECKS: &str = "fraud_checks";
 
 async fn index(db: &Database, col: &str, keys: Document, unique: bool) -> mongodb::error::Result<()> {
     let opts = IndexOptions::builder().unique(unique).build();
@@ -50,6 +52,8 @@ async fn ensure_indexes(db: &Database) -> mongodb::error::Result<()> {
     index(db, ORDERS, doc! { "customer_id": 1, "created_at": -1 }, false).await?;
     index(db, USERS, doc! { "email": 1 }, true).await?;
     index(db, REVIEWS, doc! { "product_id": 1, "status": 1 }, false).await?;
+    index(db, ORDERS, doc! { "courier.provider": 1, "created_at": -1 }, false).await?;
+    index(db, FRAUD_CHECKS, doc! { "phone": 1, "checked_at": -1 }, false).await?;
     Ok(())
 }
 

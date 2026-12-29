@@ -112,6 +112,125 @@ pub fn tab_statuses(tab: &str) -> &'static [&'static str] {
     }
 }
 
+/// Stat filter tiles on the orders page. "today" filters by date, not status.
+pub fn tile_statuses(tile: &str) -> &'static [&'static str] {
+    match tile {
+        "to_pack" => &["confirmed", "Processing"],
+        "with_courier" => &["Shipped"],
+        "reached" => &["Delivered"],
+        "wont_deliver" => &["Cancelled"],
+        _ => &[],
+    }
+}
+
+/// Orders staff may hand to a courier.
+pub fn dispatchable(status: &str) -> bool {
+    matches!(status, "pending" | "confirmed" | "Processing")
+}
+
+// ---------- fraud check verdict ----------
+
+/// Verdict from this shop's own history for one phone. Courier data can only make it
+/// stricter (see server::courier). Returns (verdict, reasons in plain words).
+pub fn fraud_verdict(total: i64, delivered: i64, cancelled: i64) -> (&'static str, Vec<String>) {
+    let finished = delivered + cancelled;
+    if total <= 0 {
+        return ("Call first", vec!["No previous orders from this number in this shop.".into()]);
+    }
+    if finished == 0 {
+        return ("Call first", vec![format!("{total} previous order(s), none delivered or cancelled yet.")]);
+    }
+    let pct = delivered * 100 / finished;
+    let mut reasons = vec![format!("This shop: {delivered} delivered, {cancelled} cancelled ({pct}% delivered).")];
+    if cancelled >= 2 && pct < 50 {
+        reasons.push("Half or more of finished orders were cancelled.".into());
+        return ("High risk", reasons);
+    }
+    if cancelled >= 4 && pct < 70 {
+        reasons.push("Many cancellations on this number.".into());
+        return ("High risk", reasons);
+    }
+    if delivered >= 1 && pct >= 80 {
+        reasons.push("Most orders from this number are delivered.".into());
+        return ("Safe", reasons);
+    }
+    if cancelled > 0 {
+        reasons.push("Some cancellations — confirm by phone before shipping.".into());
+    }
+    ("Call first", reasons)
+}
+
+// ---------- Code 39 barcode (print labels) ----------
+
+/// 12-unit patterns (wide element = 2 units, narrow = 1): 5 bars + 4 spaces, 3 of them wide.
+fn code39_pattern(c: char) -> Option<&'static str> {
+    Some(match c {
+        '0' => "101001101101",
+        '1' => "110100101011",
+        '2' => "101100101011",
+        '3' => "110110010101",
+        '4' => "101001101011",
+        '5' => "110100110101",
+        '6' => "101100110101",
+        '7' => "101001011011",
+        '8' => "110100101101",
+        '9' => "101100101101",
+        'A' => "110101001011",
+        'B' => "101101001011",
+        'C' => "110110100101",
+        'D' => "101011001011",
+        'E' => "110101100101",
+        'F' => "101101100101",
+        'G' => "101010011011",
+        'H' => "110101001101",
+        'I' => "101101001101",
+        'J' => "101011001101",
+        'K' => "110101010011",
+        'L' => "101101010011",
+        'M' => "110110101001",
+        'N' => "101011010011",
+        'O' => "110101101001",
+        'P' => "101101101001",
+        'Q' => "101010110011",
+        'R' => "110101011001",
+        'S' => "101101011001",
+        'T' => "101011011001",
+        'U' => "110010101011",
+        'V' => "100110101011",
+        'W' => "110011010101",
+        'X' => "100101101011",
+        'Y' => "110010110101",
+        'Z' => "100110110101",
+        '-' => "100101011011",
+        '.' => "110010101101",
+        ' ' => "100110101101",
+        '$' => "100100100101",
+        '/' => "100100101001",
+        '+' => "100101001001",
+        '%' => "101001001001",
+        '*' => "100101101101",
+        _ => return None,
+    })
+}
+
+/// Bar/space units for `text` with start/stop `*` and one space unit between characters.
+/// Lowercase is uppercased; characters Code 39 cannot carry become `-`.
+pub fn code39_units(text: &str) -> Vec<bool> {
+    let mut out = vec![];
+    let chars: Vec<char> = std::iter::once('*')
+        .chain(text.chars().map(|c| c.to_ascii_uppercase()))
+        .chain(std::iter::once('*'))
+        .collect();
+    for (i, c) in chars.iter().enumerate() {
+        if i > 0 {
+            out.push(false);
+        }
+        let pattern = code39_pattern(*c).unwrap_or_else(|| code39_pattern('-').expect("dash pattern"));
+        out.extend(pattern.chars().map(|b| b == '1'));
+    }
+    out
+}
+
 /// What a customer may see of their order: no costs, staff note, or who changed it and why.
 pub fn customer_view(mut o: Order) -> Order {
     o.staff_note.clear();
@@ -410,6 +529,11 @@ pub fn dhaka_date(ms: i64) -> String {
     dhaka_datetime(ms).chars().take(10).collect()
 }
 
+/// Start of the Dhaka day containing `ms`, as a UTC millisecond.
+pub fn dhaka_day_floor(ms: i64) -> i64 {
+    (ms + DHAKA_OFFSET_MS).div_euclid(DAY_MS) * DAY_MS - DHAKA_OFFSET_MS
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -452,6 +576,38 @@ mod tests {
         let start = dhaka_day_start("2026-10-24").unwrap();
         assert_eq!(dhaka_datetime(start), "2026-10-24 00:00");
         assert!(dhaka_day_start("2026-02-30").is_none());
+        assert_eq!(dhaka_day_floor(start + 5 * 3600 * 1000), start);
+        assert_eq!(dhaka_day_floor(start - 1), start - DAY_MS);
+    }
+
+    #[test]
+    fn fraud_verdicts() {
+        assert_eq!(fraud_verdict(0, 0, 0).0, "Call first");
+        assert_eq!(fraud_verdict(2, 0, 0).0, "Call first");
+        assert_eq!(fraud_verdict(5, 5, 0).0, "Safe");
+        assert_eq!(fraud_verdict(10, 8, 2).0, "Safe");
+        assert_eq!(fraud_verdict(3, 1, 2).0, "High risk");
+        assert_eq!(fraud_verdict(10, 6, 4).0, "High risk");
+        assert_eq!(fraud_verdict(4, 3, 1).0, "Call first");
+    }
+
+    #[test]
+    fn code39_shape() {
+        // Every pattern: 12 units, 9 runs, exactly 3 wide (2-unit) elements.
+        for c in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%*".chars() {
+            let p = code39_pattern(c).unwrap();
+            assert_eq!(p.len(), 12, "{c}");
+            let runs: Vec<usize> = p.as_bytes().chunk_by(|a, b| a == b).map(|r| r.len()).collect();
+            assert_eq!(runs.len(), 9, "{c}: {p}");
+            assert_eq!(runs.iter().filter(|r| **r == 2).count(), 3, "{c}: {p}");
+            assert!(p.starts_with('1') && p.ends_with('1'), "{c}");
+        }
+        // "*A*": 3 chars x 12 units + 2 inter-character spaces.
+        let units = code39_units("a");
+        assert_eq!(units.len(), 38);
+        assert!(units[0] && *units.last().unwrap());
+        assert_eq!(code39_units("ORD-1").len(), 7 * 12 + 6);
+        assert!(dispatchable("confirmed") && !dispatchable("Shipped"));
     }
 
     #[test]

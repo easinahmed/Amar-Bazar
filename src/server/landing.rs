@@ -3,7 +3,7 @@
 //! The CAPI token lives only here and in Mongo; clients see it masked or not at all.
 
 use super::db::{col, find_vec, new_id, now_ms, LANDING_PAGES, LANDING_VIEWS, ORDERS, PRODUCTS};
-use crate::landing::{default_sections, is_section_kind, valid_hex};
+use crate::landing::{is_section_kind, template_sections, valid_hex};
 use crate::model::*;
 use crate::rules::{clean, dhaka_date, dhaka_day_floor, phone_key, slugify, DAY_MS};
 use bson::doc;
@@ -109,7 +109,7 @@ pub async fn validate_and_clean(page: &mut LandingPage, stored: Option<&LandingP
         return Err("Page name is required".into());
     }
     if !LANDING_TEMPLATES.contains(&page.template.as_str()) {
-        return Err("Choose one of the 10 templates".into());
+        return Err("Choose one of the landing templates".into());
     }
     if !LANDING_STATUSES.contains(&page.status.as_str()) {
         return Err("Status must be draft, live or archived".into());
@@ -213,7 +213,7 @@ pub async fn validate_and_clean(page: &mut LandingPage, stored: Option<&LandingP
         }
     }
     if page.sections.is_empty() {
-        page.sections = default_sections();
+        page.sections = template_sections(&page.template);
     }
 
     page.contact.whatsapp = clean_number(&page.contact.whatsapp);

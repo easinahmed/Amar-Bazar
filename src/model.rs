@@ -1434,8 +1434,11 @@ pub struct ResolvedSection {
 
 // ---------- landing pages ----------
 
-pub const LANDING_TEMPLATES: [&str; 10] =
-    ["pop", "harvest", "emerald", "poster", "noir", "daylight", "electric", "festive", "cinema", "organic"];
+pub const LANDING_TEMPLATES: [&str; 16] = [
+    "pop", "harvest", "emerald", "poster", "noir", "daylight", "electric", "festive", "cinema", "organic",
+    // FB-ad archetype styles (layout + section order, not just colours).
+    "fb_video", "problem_solution", "review_wall", "offer_blast", "minimal_order", "before_after",
+];
 pub const LANDING_STATUSES: [&str; 3] = ["draft", "live", "archived"];
 
 /// One product offered on a landing page, with its per-page offer discount.

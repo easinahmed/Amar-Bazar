@@ -42,10 +42,12 @@ fn copy_path(path: &str) {
 }
 
 /// Template picker with mini preview swatches (bg / surface / accent / text).
+/// The 6 FB-ad styles are badged and described by their layout, not colour.
 #[component]
 fn TemplatePicker(selected: Signal<String>, on_pick: Callback<String>) -> impl IntoView {
+    let l = expect_context::<Lang>().0;
     view! {
-        <div class="grid grid-cols-2 gap-2 sm:grid-cols-5">
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {TEMPLATES.iter().map(|tpl| {
                 let key = tpl.key;
                 view! {
@@ -66,7 +68,15 @@ fn TemplatePicker(selected: Signal<String>, on_pick: Callback<String>) -> impl I
                                 "ORDER"
                             </span>
                         </span>
-                        <span class="mt-1 block text-xs font-semibold">{tpl.name}</span>
+                        <span class="mt-1 flex items-center gap-1 text-xs font-semibold">
+                            {tpl.name}
+                            {(tpl.layout != "classic").then(|| view! {
+                                <span class="bg-brand px-1 py-px text-[9px] font-bold text-white">"FB"</span>
+                            })}
+                        </span>
+                        <span class="block text-[11px] leading-tight text-gray-500">
+                            {move || if l.get() { tpl.desc_bn } else { tpl.desc_en }}
+                        </span>
                     </button>
                 }
             }).collect_view()}
@@ -142,7 +152,7 @@ pub fn LandingPages() -> impl IntoView {
                                 create.dispatch(LandingPage {
                                     name: new_name.get(),
                                     template: new_template.get(),
-                                    sections: crate::landing::default_sections(),
+                                    sections: crate::landing::template_sections(&new_template.get()),
                                     ..Default::default()
                                 });
                             }
@@ -512,7 +522,7 @@ fn EditorForm(p: LandingPage) -> impl IntoView {
                             </label>
                         </div>
                         <div>
-                            <span class=LABEL>{t("Template (switching keeps content)", "টেমপ্লেট (বদলালে কনটেন্ট থাকবে)")}</span>
+                            <span class=LABEL>{t("Template (switching keeps content; FB styles also reorder sections on the live page)", "টেমপ্লেট (বদলালে কনটেন্ট থাকবে; FB স্টাইলে লাইভ পেজে সেকশনের ক্রমও বদলাবে)")}</span>
                             <TemplatePicker
                                 selected=Signal::derive(move || page.read().template.clone())
                                 on_pick=Callback::new(move |k: String| page.update(|p| p.template = k))/>

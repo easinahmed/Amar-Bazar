@@ -1,7 +1,9 @@
-//! Landing pages shared by server and browser: the 10 template themes, the
-//! section-type schema + demo content, and the public /lp/:slug renderer
-//! (one shared section renderer; templates are colour/type tokens over it).
-//! Solid colours and square corners throughout, like the rest of the shop.
+//! Landing pages shared by server and browser: the template themes, the
+//! section-type schema + demo content, and the public /lp/:slug renderer.
+//! The 10 classic templates are colour/type tokens over one shared layout;
+//! the 6 FB-ad styles also carry a layout archetype (section order, hero
+//! shape, card shapes, sticky bar) modelled on Bangladeshi single-product
+//! Facebook-ad funnels. Solid colours and square corners throughout.
 
 use crate::model::*;
 use leptos::prelude::*;
@@ -28,6 +30,11 @@ pub struct Template {
     pub button: &'static str,
     /// Vertical section padding, px.
     pub spacing: i64,
+    /// Layout archetype: "classic" (the original 10) or an FB-ad style key.
+    pub layout: &'static str,
+    /// One-line picker description.
+    pub desc_en: &'static str,
+    pub desc_bn: &'static str,
 }
 
 const SANS: &str = "'Hind Siliguri','Open Sans',sans-serif";
@@ -35,17 +42,24 @@ const SERIF: &str = "Georgia,'Hind Siliguri',serif";
 const CONDENSED: &str = "'Arial Narrow','Hind Siliguri',sans-serif";
 const MONO: &str = "'Courier New','Hind Siliguri',monospace";
 
-pub const TEMPLATES: [Template; 10] = [
-    Template { key: "pop", name: "Pop", bg: "#fff6d8", surface: "#ffffff", text: "#191919", muted: "#5c5540", accent: "#e63946", border: "#191919", font: SANS, heading: "text-transform:uppercase;letter-spacing:-0.01em;font-weight:800", button: "text-transform:uppercase;letter-spacing:0.04em;box-shadow:4px 4px 0 #191919;border:2px solid #191919", spacing: 44 },
-    Template { key: "harvest", name: "Harvest", bg: "#faf3e3", surface: "#fffdf6", text: "#3d2c14", muted: "#7a6a4d", accent: "#b5651d", border: "#e3d3ae", font: SERIF, heading: "font-weight:700", button: "letter-spacing:0.02em", spacing: 52 },
-    Template { key: "emerald", name: "Emerald", bg: "#06281f", surface: "#0b3d2e", text: "#f2fff8", muted: "#a7c9b8", accent: "#22c55e", border: "#14532d", font: SANS, heading: "font-weight:800", button: "letter-spacing:0.03em", spacing: 48 },
-    Template { key: "poster", name: "Poster", bg: "#f4f1ea", surface: "#ffffff", text: "#111111", muted: "#5a564d", accent: "#d90429", border: "#111111", font: CONDENSED, heading: "text-transform:uppercase;letter-spacing:0.02em;font-weight:800", button: "text-transform:uppercase;letter-spacing:0.08em;border:2px solid #111111", spacing: 40 },
-    Template { key: "noir", name: "Noir", bg: "#0a0a0a", surface: "#171717", text: "#f5f5f5", muted: "#a3a3a3", accent: "#c9a227", border: "#2e2e2e", font: SERIF, heading: "font-weight:700;letter-spacing:0.01em", button: "text-transform:uppercase;letter-spacing:0.12em", spacing: 56 },
-    Template { key: "daylight", name: "Daylight", bg: "#ffffff", surface: "#f3f7ff", text: "#14213d", muted: "#5b6b8c", accent: "#2563eb", border: "#dbe5f5", font: SANS, heading: "font-weight:800", button: "letter-spacing:0.02em", spacing: 48 },
-    Template { key: "electric", name: "Electric", bg: "#070b24", surface: "#101736", text: "#eef2ff", muted: "#9aa7d4", accent: "#00b8d9", border: "#232c5c", font: MONO, heading: "text-transform:uppercase;font-weight:700;letter-spacing:0.03em", button: "text-transform:uppercase;letter-spacing:0.06em", spacing: 44 },
-    Template { key: "festive", name: "Festive", bg: "#4a0e18", surface: "#5e1420", text: "#fff7e6", muted: "#e8c9a8", accent: "#ffb703", border: "#7a2434", font: SANS, heading: "font-weight:800", button: "letter-spacing:0.03em", spacing: 48 },
-    Template { key: "cinema", name: "Cinema", bg: "#111111", surface: "#1e1e1e", text: "#fafafa", muted: "#b5b5b5", accent: "#e50914", border: "#333333", font: CONDENSED, heading: "text-transform:uppercase;letter-spacing:0.04em;font-weight:800", button: "text-transform:uppercase;letter-spacing:0.1em", spacing: 52 },
-    Template { key: "organic", name: "Organic", bg: "#f3f7ec", surface: "#ffffff", text: "#24351c", muted: "#66785c", accent: "#4c956c", border: "#d5e4c3", font: SERIF, heading: "font-weight:700", button: "letter-spacing:0.02em", spacing: 52 },
+pub const TEMPLATES: [Template; 16] = [
+    Template { key: "pop", name: "Pop", bg: "#fff6d8", surface: "#ffffff", text: "#191919", muted: "#5c5540", accent: "#e63946", border: "#191919", font: SANS, heading: "text-transform:uppercase;letter-spacing:-0.01em;font-weight:800", button: "text-transform:uppercase;letter-spacing:0.04em;box-shadow:4px 4px 0 #191919;border:2px solid #191919", spacing: 44, layout: "classic", desc_en: "Classic — bright pop colours", desc_bn: "ক্লাসিক — উজ্জ্বল পপ রঙ" },
+    Template { key: "harvest", name: "Harvest", bg: "#faf3e3", surface: "#fffdf6", text: "#3d2c14", muted: "#7a6a4d", accent: "#b5651d", border: "#e3d3ae", font: SERIF, heading: "font-weight:700", button: "letter-spacing:0.02em", spacing: 52, layout: "classic", desc_en: "Classic — warm harvest serif", desc_bn: "ক্লাসিক — উষ্ণ হারভেস্ট" },
+    Template { key: "emerald", name: "Emerald", bg: "#06281f", surface: "#0b3d2e", text: "#f2fff8", muted: "#a7c9b8", accent: "#22c55e", border: "#14532d", font: SANS, heading: "font-weight:800", button: "letter-spacing:0.03em", spacing: 48, layout: "classic", desc_en: "Classic — dark emerald", desc_bn: "ক্লাসিক — গাঢ় এমারল্ড" },
+    Template { key: "poster", name: "Poster", bg: "#f4f1ea", surface: "#ffffff", text: "#111111", muted: "#5a564d", accent: "#d90429", border: "#111111", font: CONDENSED, heading: "text-transform:uppercase;letter-spacing:0.02em;font-weight:800", button: "text-transform:uppercase;letter-spacing:0.08em;border:2px solid #111111", spacing: 40, layout: "classic", desc_en: "Classic — poster type", desc_bn: "ক্লাসিক — পোস্টার টাইপ" },
+    Template { key: "noir", name: "Noir", bg: "#0a0a0a", surface: "#171717", text: "#f5f5f5", muted: "#a3a3a3", accent: "#c9a227", border: "#2e2e2e", font: SERIF, heading: "font-weight:700;letter-spacing:0.01em", button: "text-transform:uppercase;letter-spacing:0.12em", spacing: 56, layout: "classic", desc_en: "Classic — black and gold", desc_bn: "ক্লাসিক — কালো ও সোনালি" },
+    Template { key: "daylight", name: "Daylight", bg: "#ffffff", surface: "#f3f7ff", text: "#14213d", muted: "#5b6b8c", accent: "#2563eb", border: "#dbe5f5", font: SANS, heading: "font-weight:800", button: "letter-spacing:0.02em", spacing: 48, layout: "classic", desc_en: "Classic — clean daylight", desc_bn: "ক্লাসিক — পরিষ্কার ডেলাইট" },
+    Template { key: "electric", name: "Electric", bg: "#070b24", surface: "#101736", text: "#eef2ff", muted: "#9aa7d4", accent: "#00b8d9", border: "#232c5c", font: MONO, heading: "text-transform:uppercase;font-weight:700;letter-spacing:0.03em", button: "text-transform:uppercase;letter-spacing:0.06em", spacing: 44, layout: "classic", desc_en: "Classic — electric mono", desc_bn: "ক্লাসিক — ইলেকট্রিক মনো" },
+    Template { key: "festive", name: "Festive", bg: "#4a0e18", surface: "#5e1420", text: "#fff7e6", muted: "#e8c9a8", accent: "#ffb703", border: "#7a2434", font: SANS, heading: "font-weight:800", button: "letter-spacing:0.03em", spacing: 48, layout: "classic", desc_en: "Classic — festive maroon", desc_bn: "ক্লাসিক — উৎসবের মেরুন" },
+    Template { key: "cinema", name: "Cinema", bg: "#111111", surface: "#1e1e1e", text: "#fafafa", muted: "#b5b5b5", accent: "#e50914", border: "#333333", font: CONDENSED, heading: "text-transform:uppercase;letter-spacing:0.04em;font-weight:800", button: "text-transform:uppercase;letter-spacing:0.1em", spacing: 52, layout: "classic", desc_en: "Classic — cinema dark", desc_bn: "ক্লাসিক — সিনেমা ডার্ক" },
+    Template { key: "organic", name: "Organic", bg: "#f3f7ec", surface: "#ffffff", text: "#24351c", muted: "#66785c", accent: "#4c956c", border: "#d5e4c3", font: SERIF, heading: "font-weight:700", button: "letter-spacing:0.02em", spacing: 52, layout: "classic", desc_en: "Classic — organic green", desc_bn: "ক্লাসিক — অর্গানিক সবুজ" },
+    // ---- FB-ad archetype styles: layout + section order, not just colour ----
+    Template { key: "fb_video", name: "FB Video Funnel", bg: "#0d0d0f", surface: "#1a1a1e", text: "#ffffff", muted: "#b8b8c0", accent: "#e50914", border: "#33333a", font: SANS, heading: "font-weight:800;letter-spacing:-0.01em", button: "text-transform:uppercase;letter-spacing:0.03em", spacing: 36, layout: "fb_video", desc_en: "FB ad: video first, narrow phone funnel", desc_bn: "FB অ্যাড: আগে ভিডিও, সরু ফোন ফানেল" },
+    Template { key: "problem_solution", name: "Problem-Solution Bangla", bg: "#fffaf0", surface: "#ffffff", text: "#26221a", muted: "#6f675a", accent: "#c2410c", border: "#e8dcc4", font: SANS, heading: "font-weight:800;line-height:1.25", button: "letter-spacing:0.01em", spacing: 40, layout: "problem_solution", desc_en: "Bangla story: problem, then solution", desc_bn: "বাংলা গল্প: আগে সমস্যা, তারপর সমাধান" },
+    Template { key: "review_wall", name: "Review-Heavy", bg: "#f4f6fb", surface: "#ffffff", text: "#17233b", muted: "#5d6b85", accent: "#f59e0b", border: "#d7deee", font: SANS, heading: "font-weight:800", button: "letter-spacing:0.02em", spacing: 40, layout: "review_wall", desc_en: "Customer reviews up top, screenshot cards", desc_bn: "ক্রেতার রিভিউ উপরে, স্ক্রিনশট কার্ড" },
+    Template { key: "offer_blast", name: "Offer / Countdown", bg: "#fff3c4", surface: "#ffffff", text: "#1c1400", muted: "#6b5a1e", accent: "#d90429", border: "#1c1400", font: CONDENSED, heading: "text-transform:uppercase;font-weight:800;letter-spacing:0.01em", button: "text-transform:uppercase;letter-spacing:0.05em;box-shadow:4px 4px 0 #1c1400;border:2px solid #1c1400", spacing: 36, layout: "offer_blast", desc_en: "Countdown and price first, coupon frame", desc_bn: "কাউন্টডাউন ও দাম আগে, কুপন ফ্রেম" },
+    Template { key: "minimal_order", name: "Minimal One-Page Order", bg: "#ffffff", surface: "#ffffff", text: "#111111", muted: "#666666", accent: "#15803d", border: "#e2e2e2", font: SANS, heading: "font-weight:700;letter-spacing:-0.01em", button: "letter-spacing:0.01em", spacing: 28, layout: "minimal_order", desc_en: "Order form right after the hero", desc_bn: "হিরোর পরপরই অর্ডার ফর্ম" },
+    Template { key: "before_after", name: "Before-After", bg: "#eef7f5", surface: "#ffffff", text: "#12312b", muted: "#55706a", accent: "#0f766e", border: "#c8e2dc", font: SANS, heading: "font-weight:800", button: "letter-spacing:0.02em", spacing: 40, layout: "before_after", desc_en: "Before/after photos and comparison first", desc_bn: "আগে/পরে ছবি ও তুলনা আগে" },
 ];
 
 pub fn template(key: &str) -> &'static Template {
@@ -167,6 +181,50 @@ pub fn default_sections() -> Vec<LandingSection> {
         .iter()
         .map(|k| LandingSection::new(k))
         .collect()
+}
+
+/// Starting sections for a new page in `template_key`: each FB-ad style opens
+/// with the blocks its archetype leads with (video / problem / reviews /
+/// countdown+price / the form itself / before-after), classics keep the
+/// original list.
+pub fn template_sections(template_key: &str) -> Vec<LandingSection> {
+    let kinds: &[&str] = match template(template_key).layout {
+        "fb_video" => &["topbar", "header", "hero", "video", "features", "price", "reviews", "steps", "faq", "order_form", "contact", "footer"],
+        "problem_solution" => &["topbar", "header", "hero", "problems", "features", "photo_story", "specifications", "reviews", "steps", "faq", "order_form", "footer"],
+        "review_wall" => &["topbar", "header", "hero", "numbers", "reviews", "features", "gallery", "packages", "faq", "order_form", "footer"],
+        "offer_blast" => &["topbar", "countdown", "header", "hero", "price", "packages", "trust", "reviews", "faq", "closing", "order_form", "footer"],
+        "minimal_order" => &["header", "hero", "order_form", "trust", "features", "faq", "contact", "footer"],
+        "before_after" => &["topbar", "header", "hero", "photo_story", "comparison", "gallery", "features", "reviews", "price", "faq", "order_form", "footer"],
+        _ => return default_sections(),
+    };
+    kinds.iter().map(|k| LandingSection::new(k)).collect()
+}
+
+/// Section order each FB-ad archetype renders in. The page's own sections and
+/// content are untouched — only the public render order changes, so switching
+/// back to a classic template restores the editor's order exactly.
+fn layout_order(layout: &str) -> &'static [&'static str] {
+    match layout {
+        "fb_video" => &["topbar", "header", "hero", "video", "countdown", "features", "problems", "price", "packages", "product_card", "gallery", "photo_story", "reviews", "numbers", "steps", "specifications", "comparison", "size_guide", "trust", "note", "faq", "closing", "order_form", "contact", "collection", "footer"],
+        "problem_solution" => &["topbar", "header", "hero", "problems", "features", "photo_story", "video", "specifications", "comparison", "gallery", "reviews", "numbers", "steps", "trust", "price", "packages", "product_card", "size_guide", "countdown", "note", "faq", "closing", "order_form", "contact", "collection", "footer"],
+        "review_wall" => &["topbar", "header", "hero", "trust", "numbers", "reviews", "features", "problems", "gallery", "photo_story", "video", "packages", "price", "product_card", "comparison", "specifications", "steps", "size_guide", "countdown", "note", "faq", "closing", "order_form", "contact", "collection", "footer"],
+        "offer_blast" => &["topbar", "countdown", "header", "hero", "price", "packages", "product_card", "trust", "features", "problems", "reviews", "numbers", "gallery", "video", "photo_story", "comparison", "specifications", "steps", "size_guide", "note", "faq", "closing", "order_form", "contact", "collection", "footer"],
+        "minimal_order" => &["topbar", "header", "hero", "order_form", "trust", "price", "packages", "product_card", "features", "problems", "reviews", "faq", "steps", "specifications", "size_guide", "gallery", "photo_story", "video", "comparison", "numbers", "countdown", "note", "closing", "contact", "collection", "footer"],
+        "before_after" => &["topbar", "header", "hero", "photo_story", "comparison", "gallery", "video", "features", "problems", "reviews", "numbers", "trust", "price", "packages", "product_card", "specifications", "steps", "size_guide", "countdown", "note", "faq", "closing", "order_form", "contact", "collection", "footer"],
+        _ => &[],
+    }
+}
+
+/// Visible sections in render order for the page's template.
+pub fn ordered_sections(page: &LandingPage) -> Vec<LandingSection> {
+    let visible: Vec<LandingSection> = page.sections.iter().filter(|s| s.visible).cloned().collect();
+    let order = layout_order(template(&page.template).layout);
+    if order.is_empty() {
+        return visible;
+    }
+    let mut indexed: Vec<(usize, LandingSection)> = visible.into_iter().enumerate().collect();
+    indexed.sort_by_key(|(i, s)| (order.iter().position(|k| *k == s.kind).unwrap_or(order.len()), *i));
+    indexed.into_iter().map(|(_, s)| s).collect()
 }
 
 /// Demo copy shown while a field is empty (and demo content is on), so a fresh
@@ -350,6 +408,22 @@ impl Ctx {
             self.tpl().button
         )
     }
+    fn layout(&self) -> &'static str {
+        self.tpl().layout
+    }
+    /// Content column width: FB funnels are narrow phone columns, classics wide.
+    fn container(&self) -> &'static str {
+        match self.layout() {
+            "fb_video" | "minimal_order" => "mx-auto max-w-2xl",
+            "problem_solution" => "mx-auto max-w-3xl",
+            "review_wall" | "before_after" => "mx-auto max-w-4xl",
+            "offer_blast" => "mx-auto max-w-3xl",
+            _ => "mx-auto max-w-5xl",
+        }
+    }
+    fn left_aligned(&self) -> bool {
+        matches!(self.layout(), "problem_solution" | "minimal_order")
+    }
     fn section_style(&self, surface: bool) -> String {
         let t = self.tpl();
         format!(
@@ -364,9 +438,18 @@ impl Ctx {
 fn heading(ctx: &Ctx, text: String, size: &'static str) -> impl IntoView {
     let style = format!("{};color:{}", ctx.tpl().heading, ctx.tpl().text);
     let show = !text.is_empty();
+    let align = if ctx.left_aligned() { "text-left" } else { "text-center" };
+    // Offer/video funnels shout their section titles a size up.
+    let size = if matches!(ctx.layout(), "offer_blast" | "fb_video") && size.contains("text-2xl") {
+        "text-3xl md:text-4xl"
+    } else if ctx.layout() == "minimal_order" && size.contains("text-2xl") {
+        "text-xl md:text-2xl"
+    } else {
+        size
+    };
     view! {
         <Show when=move || show>
-            <h2 class=format!("text-center {size} leading-tight") style=style.clone()>{text.clone()}</h2>
+            <h2 class=format!("{align} {size} leading-tight") style=style.clone()>{text.clone()}</h2>
         </Show>
     }
 }
@@ -374,9 +457,14 @@ fn heading(ctx: &Ctx, text: String, size: &'static str) -> impl IntoView {
 fn sub(ctx: &Ctx, text: String) -> impl IntoView {
     let color = ctx.tpl().muted;
     let show = !text.is_empty();
+    let cls = if ctx.left_aligned() {
+        "mt-2 max-w-2xl text-left"
+    } else {
+        "mx-auto mt-2 max-w-2xl text-center"
+    };
     view! {
         <Show when=move || show>
-            <p class="mx-auto mt-2 max-w-2xl text-center" style=format!("color:{color}")>{text.clone()}</p>
+            <p class=cls style=format!("color:{color}")>{text.clone()}</p>
         </Show>
     }
 }
@@ -422,8 +510,33 @@ fn product_card(ctx: &Ctx, p: LandingProduct, package: bool) -> impl IntoView + 
     } else {
         String::new()
     };
+    if ctx.layout() == "minimal_order" {
+        let key2 = key.clone();
+        return view! {
+            <div class="flex items-center gap-4 p-3 text-left" style=format!("background:{};border:1px solid {}", t.surface, t.border)>
+                {(!img.is_empty()).then(|| view! { <img src=img.clone() alt="" class="h-20 w-20 shrink-0 object-cover"/> })}
+                <div class="min-w-0 flex-1">
+                    <h3 class="font-bold" style=format!("{}", t.heading)>{name.clone()}</h3>
+                    <div class="mt-1">{price_line(ctx, &p, false)}</div>
+                    {(!stock_note.is_empty()).then(|| view! {
+                        <p class="mt-1 text-sm font-semibold" style=format!("color:{}", accent.clone())>{stock_note.clone()}</p>
+                    })}
+                </div>
+                <a href="#order" class="shrink-0 px-5 py-3 font-bold" style=ctx.btn_style()
+                    on:click=move |_| selected.set(key2.clone())>
+                    {if package { "নিন" } else { ctx.page.button_text() }}
+                </a>
+            </div>
+        }
+        .into_any();
+    }
     view! {
-        <div class="flex flex-col p-4 text-center" style=format!("background:{};border:2px solid {}", t.surface, t.border)>
+        <div class="flex flex-col p-4 text-center"
+            style=if ctx.layout() == "offer_blast" {
+                format!("background:{};border:3px dashed {};box-shadow:5px 5px 0 {}", t.surface, ctx.accent, t.border)
+            } else {
+                format!("background:{};border:2px solid {}", t.surface, t.border)
+            }>
             {(!img.is_empty()).then(|| view! { <img src=img class="mb-3 aspect-square w-full object-cover" alt=""/> })}
             <h3 class="text-lg font-bold" style=format!("{}", t.heading)>{name}</h3>
             <div class="mt-2">{price_line(ctx, &p, false)}</div>
@@ -440,10 +553,11 @@ fn product_card(ctx: &Ctx, p: LandingProduct, package: bool) -> impl IntoView + 
             </a>
         </div>
     }
+    .into_any()
 }
 
 #[component]
-fn Countdown(ends_at: i64, title: String, subtitle: String, tpl_key: String, accent: String) -> impl IntoView {
+fn Countdown(ends_at: i64, title: String, subtitle: String, tpl_key: String, accent: String, on_dark: bool) -> impl IntoView {
     let t = template(&tpl_key);
     // Client-only clock: SSR renders zeros, hydration starts the tick.
     let now = RwSignal::new(0i64);
@@ -466,7 +580,7 @@ fn Countdown(ends_at: i64, title: String, subtitle: String, tpl_key: String, acc
     };
     let cell = move |label: &'static str, idx: usize| {
         view! {
-            <div class="min-w-16 px-3 py-2 text-center" style=format!("background:{};color:{}", accent, on_accent(&accent))>
+            <div class=if on_dark { "min-w-20 px-4 py-3 text-center" } else { "min-w-16 px-3 py-2 text-center" } style=format!("background:{};color:{}", accent, on_accent(&accent))>
                 <span class="block text-3xl font-extrabold tabular-nums">
                     {move || format!("{:02}", [parts().0, parts().1, parts().2, parts().3][idx])}
                 </span>
@@ -480,7 +594,7 @@ fn Countdown(ends_at: i64, title: String, subtitle: String, tpl_key: String, acc
                 <h2 class="text-2xl leading-tight md:text-3xl" style=format!("{}", t.heading)>{title}</h2>
             })}
             {(!subtitle.is_empty()).then(|| view! {
-                <p class="mt-1" style=format!("color:{}", t.muted)>{subtitle}</p>
+                <p class="mt-1" style=format!("color:{}", if on_dark { "#d6d6d6" } else { t.muted })>{subtitle}</p>
             })}
             <div class="mt-4 flex justify-center gap-2">
                 {cell("দিন", 0)}
@@ -524,7 +638,7 @@ fn render_section(ctx: &Ctx, section: &LandingSection, campaign: String, ad: Str
     let wrap = |inner: AnyView, surface: bool| {
         view! {
             <section style=ctx.section_style(surface)>
-                <div class="mx-auto max-w-5xl">{inner}</div>
+                <div class=ctx.container()>{inner}</div>
             </section>
         }
         .into_any()
@@ -532,9 +646,22 @@ fn render_section(ctx: &Ctx, section: &LandingSection, campaign: String, ad: Str
     match section.kind.as_str() {
         "topbar" => {
             let note = f("note");
+            let (cls, style) = match ctx.layout() {
+                "offer_blast" => (
+                    "px-4 py-3 text-center text-base font-extrabold uppercase tracking-wide",
+                    format!("background:{};color:{}", ctx.accent, on_accent(&ctx.accent)),
+                ),
+                "minimal_order" => (
+                    "px-4 py-2 text-center text-sm font-semibold",
+                    format!("background:{};color:{};border-bottom:1px solid {}", t.surface, t.muted, t.border),
+                ),
+                _ => (
+                    "px-4 py-2 text-center text-sm font-bold",
+                    format!("background:{};color:{}", ctx.accent, on_accent(&ctx.accent)),
+                ),
+            };
             view! {
-                <div class="px-4 py-2 text-center text-sm font-bold"
-                    style=format!("background:{};color:{}", ctx.accent, on_accent(&ctx.accent))>
+                <div class=cls style=style>
                     {f("title")}
                     {(!note.is_empty()).then(|| view! { <span class="ml-2 font-semibold">{note}</span> })}
                 </div>
@@ -542,8 +669,13 @@ fn render_section(ctx: &Ctx, section: &LandingSection, campaign: String, ad: Str
             .into_any()
         }
         "header" => view! {
-            <header class="sticky top-0 z-30 px-4 py-3" style=format!("background:{};border-bottom:2px solid {}", t.surface, t.border)>
-                <div class="mx-auto flex max-w-5xl items-center justify-between gap-3">
+            <header class=if ctx.layout() == "minimal_order" { "px-4 py-2" } else { "sticky top-0 z-30 px-4 py-3" }
+                style=if ctx.layout() == "offer_blast" {
+                    format!("background:{};color:{};border-bottom:2px solid {}", ctx.accent, on_accent(&ctx.accent), t.border)
+                } else {
+                    format!("background:{};border-bottom:2px solid {}", t.surface, t.border)
+                }>
+                <div class=format!("{} flex items-center justify-between gap-3", ctx.container())>
                     <span class="text-xl" style=format!("{}", t.heading)>{f("title")}</span>
                     <span class="flex items-center gap-2">
                         {(!page.contact.call.trim().is_empty()).then(|| view! {
@@ -572,52 +704,161 @@ fn render_section(ctx: &Ctx, section: &LandingSection, campaign: String, ad: Str
             };
             let badge = page.badge().to_string();
             let first = page.products.first().cloned();
-            wrap(
-                view! {
-                    <div class="grid items-center gap-8 text-center md:grid-cols-2 md:text-left">
-                        <div>
+            let title = f("title");
+            let subtitle = f("subtitle");
+            let body = f("body");
+            let button = f("button_text");
+            match ctx.layout() {
+                // FB funnel heroes: one stacked column, headline first, price and
+                // CTA before the photo — the ad click sees the offer at once.
+                "fb_video" | "offer_blast" | "review_wall" | "before_after" => wrap(
+                    view! {
+                        <div class="text-center">
+                            {(!badge.is_empty()).then(|| view! {
+                                <span class="inline-block px-3 py-1 text-sm font-extrabold uppercase"
+                                    style=format!("background:{};color:{}", ctx.accent, on_accent(&ctx.accent))>{badge.clone()}</span>
+                            })}
+                            <h1 class=if ctx.layout() == "offer_blast" { "mt-3 text-4xl leading-none md:text-6xl" } else { "mt-3 text-3xl leading-tight md:text-5xl" }
+                                style=format!("{}", t.heading)>{title}</h1>
+                            <p class="mx-auto mt-3 max-w-xl text-lg" style=format!("color:{}", t.muted)>{subtitle}</p>
+                            {first.clone().map(|p| view! { <div class="mt-4">{price_line(ctx, &p, true)}</div> })}
+                            <div class="mt-5">{cta(ctx, button.clone())}</div>
+                            <p class="mt-3 text-sm font-semibold" style=format!("color:{}", t.muted)>
+                                "ক্যাশ অন ডেলিভারি · সারা দেশে হোম ডেলিভারি · পণ্য হাতে পেয়ে টাকা দিন"
+                            </p>
+                            {(!img.is_empty()).then(|| view! {
+                                <img src=img.clone() alt="" class="mt-6 w-full object-cover"
+                                    style=format!("border:{}px solid {}", if ctx.layout() == "offer_blast" { 3 } else { 2 }, t.border)/>
+                            })}
+                            {(!body.is_empty()).then(|| view! {
+                                <p class="mx-auto mt-5 max-w-xl text-left">{body.clone()}</p>
+                            })}
+                        </div>
+                    }
+                    .into_any(),
+                    false,
+                ),
+                // Story / minimal heroes: left-aligned Bangla headline, reading
+                // column, full-width order button on minimal.
+                "problem_solution" | "minimal_order" => wrap(
+                    view! {
+                        <div class="text-left">
                             {(!badge.is_empty()).then(|| view! {
                                 <span class="inline-block px-3 py-1 text-sm font-bold"
-                                    style=format!("background:{};color:{}", ctx.accent, on_accent(&ctx.accent))>{badge}</span>
+                                    style=format!("border:2px solid {};color:{}", ctx.accent, ctx.accent)>{badge.clone()}</span>
                             })}
-                            <h1 class="mt-3 text-3xl leading-tight md:text-5xl" style=format!("{}", t.heading)>{f("title")}</h1>
-                            <p class="mt-3 text-lg" style=format!("color:{}", t.muted)>{f("subtitle")}</p>
-                            <p class="mt-2">{f("body")}</p>
-                            {first.map(|p| view! { <div class="mt-4">{price_line(ctx, &p, true)}</div> })}
-                            <div class="mt-5">{cta(ctx, f("button_text"))}</div>
+                            <h1 class=if ctx.layout() == "minimal_order" { "mt-3 text-3xl leading-tight md:text-4xl" } else { "mt-3 text-3xl leading-snug md:text-[2.6rem]" }
+                                style=format!("{}", t.heading)>{title}</h1>
+                            <p class="mt-3 text-lg" style=format!("color:{}", t.muted)>{subtitle}</p>
+                            {(!body.is_empty()).then(|| view! { <p class="mt-2">{body.clone()}</p> })}
+                            {(!img.is_empty()).then(|| view! {
+                                <img src=img.clone() alt="" class="mt-5 w-full object-cover" style=format!("border:2px solid {}", t.border)/>
+                            })}
+                            {first.clone().map(|p| view! { <div class="mt-4 text-left">{price_line(ctx, &p, true)}</div> })}
+                            <div class="mt-4">
+                                {if ctx.layout() == "minimal_order" {
+                                    view! {
+                                        <a href="#order" class="block py-4 text-center text-xl font-extrabold" style=ctx.btn_style()>
+                                            {if button.is_empty() { page.button_text().to_string() } else { button.clone() }}
+                                        </a>
+                                    }.into_any()
+                                } else {
+                                    cta(ctx, button.clone()).into_any()
+                                }}
+                            </div>
                             <p class="mt-3 text-sm" style=format!("color:{}", t.muted)>
                                 "ক্যাশ অন ডেলিভারি · সারা দেশে হোম ডেলিভারি"
                             </p>
                         </div>
-                        {(!img.is_empty()).then(|| view! {
-                            <img src=img alt="" class="w-full object-cover" style=format!("border:2px solid {}", t.border)/>
-                        })}
-                    </div>
-                }
-                .into_any(),
-                false,
-            )
-        }
-        "countdown" => wrap(
-            view! {
-                <Countdown ends_at=page.countdown_ends_at title=f("title") subtitle=f("subtitle")
-                    tpl_key=page.template.clone() accent=ctx.accent.clone()/>
+                    }
+                    .into_any(),
+                    false,
+                ),
+                _ => wrap(
+                    view! {
+                        <div class="grid items-center gap-8 text-center md:grid-cols-2 md:text-left">
+                            <div>
+                                {(!badge.is_empty()).then(|| view! {
+                                    <span class="inline-block px-3 py-1 text-sm font-bold"
+                                        style=format!("background:{};color:{}", ctx.accent, on_accent(&ctx.accent))>{badge.clone()}</span>
+                                })}
+                                <h1 class="mt-3 text-3xl leading-tight md:text-5xl" style=format!("{}", t.heading)>{title}</h1>
+                                <p class="mt-3 text-lg" style=format!("color:{}", t.muted)>{subtitle}</p>
+                                <p class="mt-2">{body}</p>
+                                {first.map(|p| view! { <div class="mt-4">{price_line(ctx, &p, true)}</div> })}
+                                <div class="mt-5">{cta(ctx, button)}</div>
+                                <p class="mt-3 text-sm" style=format!("color:{}", t.muted)>
+                                    "ক্যাশ অন ডেলিভারি · সারা দেশে হোম ডেলিভারি"
+                                </p>
+                            </div>
+                            {(!img.is_empty()).then(|| view! {
+                                <img src=img alt="" class="w-full object-cover" style=format!("border:2px solid {}", t.border)/>
+                            })}
+                        </div>
+                    }
+                    .into_any(),
+                    false,
+                ),
             }
-            .into_any(),
-            true,
-        ),
+        }
+        "countdown" => {
+            if matches!(ctx.layout(), "offer_blast" | "fb_video") {
+                // Black urgency strip, full bleed — the offer clock leads the page.
+                view! {
+                    <section class="px-4 py-6" style="background:#111111;color:#ffffff">
+                        <div class=ctx.container()>
+                            <Countdown ends_at=page.countdown_ends_at title=f("title") subtitle=f("subtitle")
+                                tpl_key=page.template.clone() accent=ctx.accent.clone() on_dark=true/>
+                        </div>
+                    </section>
+                }
+                .into_any()
+            } else {
+                wrap(
+                    view! {
+                        <Countdown ends_at=page.countdown_ends_at title=f("title") subtitle=f("subtitle")
+                            tpl_key=page.template.clone() accent=ctx.accent.clone() on_dark=false/>
+                    }
+                    .into_any(),
+                    true,
+                )
+            }
+        }
         "trust" => wrap(
             view! {
                 <div>
                     {heading(ctx, f("title"), "text-2xl md:text-3xl")}
-                    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                        {rows.into_iter().map(|r| view! {
-                            <div class="p-4 text-center" style=format!("background:{};border:2px solid {}", t.surface, t.border)>
-                                <p class="font-bold">{r.first().cloned().unwrap_or_default()}</p>
-                                <p class="mt-1 text-sm" style=format!("color:{}", t.muted)>{r.get(1).cloned().unwrap_or_default()}</p>
+                    {if ctx.layout() == "minimal_order" {
+                        view! {
+                            <div class="grid grid-cols-2 lg:grid-cols-4" style=format!("border-top:1px solid {};border-bottom:1px solid {}", t.border, t.border)>
+                                {rows.into_iter().map(|r| view! {
+                                    <div class="px-3 py-3 text-left">
+                                        <p class="font-bold"><span style=format!("color:{}", ctx.accent)>"✓ "</span>{r.first().cloned().unwrap_or_default()}</p>
+                                        <p class="mt-0.5 text-sm" style=format!("color:{}", t.muted)>{r.get(1).cloned().unwrap_or_default()}</p>
+                                    </div>
+                                }).collect_view()}
                             </div>
-                        }).collect_view()}
-                    </div>
+                        }.into_any()
+                    } else {
+                        view! {
+                            <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                                {rows.into_iter().map(|r| view! {
+                                    <div class="p-4 text-center"
+                                        style=if ctx.layout() == "offer_blast" {
+                                            format!("background:{};color:{};border:2px solid {}", ctx.accent, on_accent(&ctx.accent), t.border)
+                                        } else {
+                                            format!("background:{};border:2px solid {}", t.surface, t.border)
+                                        }>
+                                        <p class="font-bold">{r.first().cloned().unwrap_or_default()}</p>
+                                        <p class="mt-1 text-sm"
+                                            style=format!("color:{}", if ctx.layout() == "offer_blast" { on_accent(&ctx.accent) } else { t.muted })>
+                                            {r.get(1).cloned().unwrap_or_default()}
+                                        </p>
+                                    </div>
+                                }).collect_view()}
+                            </div>
+                        }.into_any()
+                    }}
                 </div>
             }
             .into_any(),
@@ -625,27 +866,80 @@ fn render_section(ctx: &Ctx, section: &LandingSection, campaign: String, ad: Str
         ),
         "features" | "problems" | "steps" => {
             let numbered = section.kind == "steps";
+            let list_style = matches!(ctx.layout(), "problem_solution" | "minimal_order");
             wrap(
                 view! {
                     <div>
                         {heading(ctx, f("title"), "text-2xl md:text-3xl")}
                         {sub(ctx, f("subtitle"))}
-                        <div class="mt-6 grid gap-3 md:grid-cols-3">
-                            {rows.into_iter().enumerate().map(|(i, r)| view! {
-                                <div class="p-5" style=format!("background:{};border:2px solid {}", t.surface, t.border)>
-                                    {numbered.then(|| view! {
-                                        <span class="mb-3 grid h-10 w-10 place-items-center text-lg font-extrabold"
-                                            style=format!("background:{};color:{}", ctx.accent, on_accent(&ctx.accent))>{i + 1}</span>
-                                    })}
-                                    <h3 class="text-lg font-bold">{r.first().cloned().unwrap_or_default()}</h3>
-                                    <p class="mt-1" style=format!("color:{}", t.muted)>{r.get(1).cloned().unwrap_or_default()}</p>
+                        {if list_style && section.kind == "problems" {
+                            // Problem (crossed) -> solution (checked) pairs, the
+                            // classic Bangla ad-page argument in two columns.
+                            view! {
+                                <div class="mt-6 space-y-3">
+                                    {rows.into_iter().map(|r| view! {
+                                        <div class="grid gap-0 sm:grid-cols-2" style=format!("border:2px solid {}", t.border)>
+                                            <div class="p-4" style=format!("background:{}", t.bg)>
+                                                <p class="font-bold"><span style=format!("color:{}", ctx.accent)>"✕ "</span>{r.first().cloned().unwrap_or_default()}</p>
+                                            </div>
+                                            <div class="p-4" style=format!("background:{}", t.surface)>
+                                                <p><span class="font-bold" style="color:#15803d">"✓ "</span>{r.get(1).cloned().unwrap_or_default()}</p>
+                                            </div>
+                                        </div>
+                                    }).collect_view()}
                                 </div>
-                            }).collect_view()}
-                        </div>
+                            }.into_any()
+                        } else if list_style {
+                            view! {
+                                <div class="mt-6">
+                                    {rows.into_iter().enumerate().map(|(i, r)| view! {
+                                        <div class="flex gap-3 py-4" style=format!("border-bottom:1px solid {}", t.border)>
+                                            {if numbered {
+                                                view! {
+                                                    <span class="grid h-9 w-9 shrink-0 place-items-center font-extrabold"
+                                                        style=format!("background:{};color:{}", ctx.accent, on_accent(&ctx.accent))>{i + 1}</span>
+                                                }.into_any()
+                                            } else {
+                                                view! {
+                                                    <span class="grid h-9 w-9 shrink-0 place-items-center font-extrabold"
+                                                        style=format!("border:2px solid {};color:{}", ctx.accent, ctx.accent)>"✓"</span>
+                                                }.into_any()
+                                            }}
+                                            <div>
+                                                <h3 class="text-lg font-bold">{r.first().cloned().unwrap_or_default()}</h3>
+                                                <p class="mt-0.5" style=format!("color:{}", t.muted)>{r.get(1).cloned().unwrap_or_default()}</p>
+                                            </div>
+                                        </div>
+                                    }).collect_view()}
+                                </div>
+                            }.into_any()
+                        } else {
+                            view! {
+                                <div class=if numbered && matches!(ctx.layout(), "fb_video" | "offer_blast") {
+                                    "mt-6 grid grid-cols-3 gap-3"
+                                } else {
+                                    "mt-6 grid gap-3 md:grid-cols-3"
+                                }>
+                                    {rows.into_iter().enumerate().map(|(i, r)| view! {
+                                        <div class="p-5" style=format!("background:{};border:2px solid {}", t.surface, t.border)>
+                                            {numbered.then(|| view! {
+                                                <span class="mb-3 grid h-10 w-10 place-items-center text-lg font-extrabold"
+                                                    style=format!("background:{};color:{}", ctx.accent, on_accent(&ctx.accent))>{i + 1}</span>
+                                            })}
+                                            {(!numbered && section.kind == "features").then(|| view! {
+                                                <span class="mb-2 block font-extrabold" style=format!("color:{}", ctx.accent)>"✓"</span>
+                                            })}
+                                            <h3 class="text-lg font-bold">{r.first().cloned().unwrap_or_default()}</h3>
+                                            <p class="mt-1" style=format!("color:{}", t.muted)>{r.get(1).cloned().unwrap_or_default()}</p>
+                                        </div>
+                                    }).collect_view()}
+                                </div>
+                            }.into_any()
+                        }}
                     </div>
                 }
                 .into_any(),
-                section.kind == "problems",
+                section.kind == "problems" && !list_style,
             )
         }
         "specifications" | "size_guide" => {
@@ -680,7 +974,11 @@ fn render_section(ctx: &Ctx, section: &LandingSection, campaign: String, ad: Str
                     <div>
                         {heading(ctx, f("title"), "text-2xl md:text-3xl")}
                         {sub(ctx, f("subtitle"))}
-                        <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{cards}</div>
+                        <div class=match ctx.layout() {
+                            "minimal_order" => "mt-6 grid gap-3",
+                            "fb_video" | "offer_blast" | "problem_solution" => "mt-6 grid gap-4 sm:grid-cols-2",
+                            _ => "mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4",
+                        }>{cards}</div>
                         {(!note.is_empty()).then(|| view! {
                             <p class="mt-3 text-center text-sm" style=format!("color:{}", t.muted)>{note}</p>
                         })}
@@ -738,20 +1036,63 @@ fn render_section(ctx: &Ctx, section: &LandingSection, campaign: String, ad: Str
                 <div>
                     {heading(ctx, f("title"), "text-2xl md:text-3xl")}
                     {sub(ctx, f("subtitle"))}
-                    <div class="mt-6 grid gap-3 md:grid-cols-3">
-                        {rows.into_iter().map(|r| {
-                            let stars = r.get(2).and_then(|s| s.trim().parse::<usize>().ok()).unwrap_or(5).clamp(1, 5);
-                            view! {
-                                <figure class="p-5" style=format!("background:{};border:2px solid {}", t.surface, t.border)>
-                                    <span class="text-lg tracking-widest" style=format!("color:{}", ctx.accent)>
-                                        {"★".repeat(stars)}{"☆".repeat(5 - stars)}
-                                    </span>
-                                    <blockquote class="mt-2">{r.get(1).cloned().unwrap_or_default()}</blockquote>
-                                    <figcaption class="mt-3 text-sm font-bold">{r.first().cloned().unwrap_or_default()}</figcaption>
-                                </figure>
-                            }
-                        }).collect_view()}
-                    </div>
+                    {match ctx.layout() {
+                        // Screenshot-style wall: name/stars header bar, chat body,
+                        // masonry columns like pasted Messenger feedback.
+                        "review_wall" => view! {
+                            <div class="mt-6 columns-1 gap-3 sm:columns-2">
+                                {rows.into_iter().map(|r| {
+                                    let stars = r.get(2).and_then(|s| s.trim().parse::<usize>().ok()).unwrap_or(5).clamp(1, 5);
+                                    view! {
+                                        <figure class="mb-3 break-inside-avoid" style=format!("background:{};border:2px solid {}", t.surface, t.border)>
+                                            <figcaption class="flex items-center justify-between gap-2 px-4 py-2"
+                                                style=format!("background:{};color:{}", t.text, t.surface)>
+                                                <span class="text-sm font-bold">{r.first().cloned().unwrap_or_default()}</span>
+                                                <span class="tracking-widest" style=format!("color:{}", ctx.accent)>
+                                                    {"★".repeat(stars)}{"☆".repeat(5 - stars)}
+                                                </span>
+                                            </figcaption>
+                                            <blockquote class="px-4 py-3 text-lg">{r.get(1).cloned().unwrap_or_default()}</blockquote>
+                                            <p class="px-4 pb-3 text-xs font-semibold" style=format!("color:{}", t.muted)>"যাচাইকৃত ক্রেতা · ক্যাশ অন ডেলিভারি"</p>
+                                        </figure>
+                                    }
+                                }).collect_view()}
+                            </div>
+                        }.into_any(),
+                        // Video funnel: one column of big quote cards.
+                        "fb_video" => view! {
+                            <div class="mx-auto mt-6 max-w-xl space-y-3">
+                                {rows.into_iter().map(|r| {
+                                    let stars = r.get(2).and_then(|s| s.trim().parse::<usize>().ok()).unwrap_or(5).clamp(1, 5);
+                                    view! {
+                                        <figure class="p-5 text-center" style=format!("background:{};border:2px solid {}", t.surface, t.border)>
+                                            <span class="text-xl tracking-widest" style=format!("color:{}", ctx.accent)>
+                                                {"★".repeat(stars)}{"☆".repeat(5 - stars)}
+                                            </span>
+                                            <blockquote class="mt-2 text-lg">{r.get(1).cloned().unwrap_or_default()}</blockquote>
+                                            <figcaption class="mt-3 text-sm font-bold" style=format!("color:{}", t.muted)>{r.first().cloned().unwrap_or_default()}</figcaption>
+                                        </figure>
+                                    }
+                                }).collect_view()}
+                            </div>
+                        }.into_any(),
+                        _ => view! {
+                            <div class="mt-6 grid gap-3 md:grid-cols-3">
+                                {rows.into_iter().map(|r| {
+                                    let stars = r.get(2).and_then(|s| s.trim().parse::<usize>().ok()).unwrap_or(5).clamp(1, 5);
+                                    view! {
+                                        <figure class="p-5" style=format!("background:{};border:2px solid {}", t.surface, t.border)>
+                                            <span class="text-lg tracking-widest" style=format!("color:{}", ctx.accent)>
+                                                {"★".repeat(stars)}{"☆".repeat(5 - stars)}
+                                            </span>
+                                            <blockquote class="mt-2">{r.get(1).cloned().unwrap_or_default()}</blockquote>
+                                            <figcaption class="mt-3 text-sm font-bold">{r.first().cloned().unwrap_or_default()}</figcaption>
+                                        </figure>
+                                    }
+                                }).collect_view()}
+                            </div>
+                        }.into_any(),
+                    }}
                 </div>
             }
             .into_any(),
@@ -766,7 +1107,12 @@ fn render_section(ctx: &Ctx, section: &LandingSection, campaign: String, ad: Str
                     <div>
                         {heading(ctx, f("title"), "text-2xl md:text-3xl")}
                         {sub(ctx, f("subtitle"))}
-                        <div class="mx-auto mt-6 aspect-video max-w-3xl" style=format!("border:2px solid {}", t.border)>
+                        <div class="mx-auto mt-6 aspect-video max-w-3xl"
+                            style=if ctx.layout() == "fb_video" {
+                                format!("border:4px solid {}", ctx.accent)
+                            } else {
+                                format!("border:2px solid {}", t.border)
+                            }>
                             {if embed.is_empty() {
                                 view! {
                                     <div class="grid h-full place-items-center p-6 text-center" style=format!("background:{}", t.surface)>
@@ -786,6 +1132,12 @@ fn render_section(ctx: &Ctx, section: &LandingSection, campaign: String, ad: Str
                                 }.into_any()
                             }}
                         </div>
+                        {(ctx.layout() == "fb_video").then(|| view! {
+                            <div class="mt-5 text-center">
+                                <p class="font-semibold" style=format!("color:{}", t.muted)>"ভিডিও দেখে নিশ্চিত হোন — তারপর অর্ডার করুন"</p>
+                                <div class="mt-3">{cta(ctx, String::new())}</div>
+                            </div>
+                        })}
                     </div>
                 }
                 .into_any(),
@@ -807,10 +1159,22 @@ fn render_section(ctx: &Ctx, section: &LandingSection, campaign: String, ad: Str
                             view! { <p class="mt-6 text-center" style=format!("color:{}", t.muted)>"ছবি শীঘ্রই আসছে"</p> }.into_any()
                         } else {
                             view! {
-                                <div class="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-                                    {photos.into_iter().map(|src| view! {
-                                        <img src=src alt="" class="aspect-square w-full object-cover"
-                                            style=format!("border:2px solid {}", t.border)/>
+                                <div class=if ctx.layout() == "before_after" { "mt-6 grid grid-cols-2 gap-3" } else { "mt-6 grid grid-cols-2 gap-3 md:grid-cols-4" }>
+                                    {photos.into_iter().enumerate().map(|(i, src)| view! {
+                                        <span class="relative block">
+                                            <img src=src alt="" class="aspect-square w-full object-cover"
+                                                style=format!("border:2px solid {}", t.border)/>
+                                            {(ctx.layout() == "before_after").then(|| view! {
+                                                <span class="absolute left-0 top-0 px-2 py-1 text-xs font-extrabold uppercase"
+                                                    style=if i % 2 == 0 {
+                                                        format!("background:{};color:{}", t.muted, t.surface)
+                                                    } else {
+                                                        format!("background:{};color:{}", ctx.accent, on_accent(&ctx.accent))
+                                                    }>
+                                                    {if i % 2 == 0 { "আগে" } else { "পরে" }}
+                                                </span>
+                                            })}
+                                        </span>
                                     }).collect_view()}
                                 </div>
                             }.into_any()
@@ -863,22 +1227,58 @@ fn render_section(ctx: &Ctx, section: &LandingSection, campaign: String, ad: Str
                     <div>
                         {heading(ctx, f("title"), "text-2xl md:text-3xl")}
                         {sub(ctx, f("subtitle"))}
-                        <div class="mt-6 space-y-6">
-                            {rows.into_iter().enumerate().map(|(i, r)| {
-                                let img = photos.get(i).cloned().unwrap_or_default();
-                                view! {
-                                    <div class=format!("grid items-center gap-5 md:grid-cols-2 {}", if i % 2 == 1 { "md:[direction:rtl]" } else { "" })>
-                                        {(!img.is_empty()).then(|| view! {
-                                            <img src=img alt="" class="w-full object-cover" style=format!("border:2px solid {}", t.border)/>
-                                        })}
-                                        <div class="[direction:ltr]">
-                                            <h3 class="text-xl font-bold">{r.first().cloned().unwrap_or_default()}</h3>
-                                            <p class="mt-1" style=format!("color:{}", t.muted)>{r.get(1).cloned().unwrap_or_default()}</p>
-                                        </div>
-                                    </div>
-                                }
-                            }).collect_view()}
-                        </div>
+                        {if ctx.layout() == "before_after" {
+                            // Paired আগে/পরে panels: photos pair up (1,2), (3,4)…
+                            view! {
+                                <div class="mt-6 space-y-6">
+                                    {rows.into_iter().enumerate().map(|(i, r)| {
+                                        let before = photos.get(i * 2).cloned().unwrap_or_default();
+                                        let after = photos.get(i * 2 + 1).cloned().unwrap_or_default();
+                                        view! {
+                                            <div>
+                                                <div class="grid grid-cols-2 gap-3">
+                                                    <span class="relative block">
+                                                        {(!before.is_empty()).then(|| view! {
+                                                            <img src=before.clone() alt="" class="aspect-square w-full object-cover" style=format!("border:2px solid {}", t.border)/>
+                                                        })}
+                                                        <span class="absolute left-0 top-0 px-3 py-1 font-extrabold uppercase"
+                                                            style=format!("background:{};color:{}", t.muted, t.surface)>"আগে"</span>
+                                                    </span>
+                                                    <span class="relative block">
+                                                        {(!after.is_empty()).then(|| view! {
+                                                            <img src=after.clone() alt="" class="aspect-square w-full object-cover" style=format!("border:3px solid {}", ctx.accent)/>
+                                                        })}
+                                                        <span class="absolute left-0 top-0 px-3 py-1 font-extrabold uppercase"
+                                                            style=format!("background:{};color:{}", ctx.accent, on_accent(&ctx.accent))>"পরে"</span>
+                                                    </span>
+                                                </div>
+                                                <h3 class="mt-3 text-center text-xl font-bold">{r.first().cloned().unwrap_or_default()}</h3>
+                                                <p class="mt-1 text-center" style=format!("color:{}", t.muted)>{r.get(1).cloned().unwrap_or_default()}</p>
+                                            </div>
+                                        }
+                                    }).collect_view()}
+                                </div>
+                            }.into_any()
+                        } else {
+                            view! {
+                                <div class="mt-6 space-y-6">
+                                    {rows.into_iter().enumerate().map(|(i, r)| {
+                                        let img = photos.get(i).cloned().unwrap_or_default();
+                                        view! {
+                                            <div class=format!("grid items-center gap-5 md:grid-cols-2 {}", if i % 2 == 1 { "md:[direction:rtl]" } else { "" })>
+                                                {(!img.is_empty()).then(|| view! {
+                                                    <img src=img alt="" class="w-full object-cover" style=format!("border:2px solid {}", t.border)/>
+                                                })}
+                                                <div class="[direction:ltr]">
+                                                    <h3 class="text-xl font-bold">{r.first().cloned().unwrap_or_default()}</h3>
+                                                    <p class="mt-1" style=format!("color:{}", t.muted)>{r.get(1).cloned().unwrap_or_default()}</p>
+                                                </div>
+                                            </div>
+                                        }
+                                    }).collect_view()}
+                                </div>
+                            }.into_any()
+                        }}
                     </div>
                 }
                 .into_any(),
@@ -900,9 +1300,14 @@ fn render_section(ctx: &Ctx, section: &LandingSection, campaign: String, ad: Str
                 <div>
                     {heading(ctx, f("title"), "text-2xl md:text-3xl")}
                     {sub(ctx, f("subtitle"))}
-                    <div class="mx-auto mt-6 max-w-2xl space-y-2">
+                    <div class=if ctx.left_aligned() { "mt-6" } else { "mx-auto mt-6 max-w-2xl space-y-2" }>
                         {rows.into_iter().map(|r| view! {
-                            <details class="p-4" style=format!("background:{};border:2px solid {}", t.surface, t.border)>
+                            <details class="p-4"
+                                style=if ctx.left_aligned() {
+                                    format!("border-bottom:1px solid {}", t.border)
+                                } else {
+                                    format!("background:{};border:2px solid {}", t.surface, t.border)
+                                }>
                                 <summary class="cursor-pointer font-bold">{r.first().cloned().unwrap_or_default()}</summary>
                                 <p class="mt-2" style=format!("color:{}", t.muted)>{r.get(1).cloned().unwrap_or_default()}</p>
                             </details>
@@ -939,8 +1344,36 @@ fn render_section(ctx: &Ctx, section: &LandingSection, campaign: String, ad: Str
         .into_any(),
         "order_form" => wrap(
             view! {
-                <OrderForm page=page.clone() title=f("title") subtitle=f("subtitle") note=f("note")
-                    selected=ctx.selected campaign=campaign ad=ad/>
+                <div>
+                    {match ctx.layout() {
+                        "offer_blast" => view! {
+                            <p class="mx-auto mb-4 max-w-2xl px-4 py-2 text-center font-extrabold uppercase"
+                                style=format!("background:{};color:{}", ctx.accent, on_accent(&ctx.accent))>
+                                "ক্যাশ অন ডেলিভারিতে অর্ডার করুন — পণ্য হাতে পেয়ে টাকা দিন"
+                            </p>
+                        }.into_any(),
+                        "review_wall" => view! {
+                            <p class="mb-4 text-center">
+                                <span class="text-xl tracking-widest" style=format!("color:{}", ctx.accent)>"★★★★★"</span>
+                                <span class="ml-2 font-semibold">"হাজারো ক্রেতার আস্থা"</span>
+                            </p>
+                        }.into_any(),
+                        "minimal_order" => view! {
+                            <p class="mb-4 text-sm font-semibold" style=format!("color:{}", t.muted)>
+                                "নাম, মোবাইল আর ঠিকানা দিন — আমরাই কল করে নিশ্চিত করব। অগ্রিম টাকা লাগবে না।"
+                            </p>
+                        }.into_any(),
+                        _ => view! { <span></span> }.into_any(),
+                    }}
+                    <div style=if ctx.layout() == "offer_blast" {
+                        format!("border:3px dashed {};padding:12px;background:{}", ctx.accent, t.surface)
+                    } else {
+                        String::new()
+                    }>
+                        <OrderForm page=page.clone() title=f("title") subtitle=f("subtitle") note=f("note")
+                            selected=ctx.selected campaign=campaign ad=ad/>
+                    </div>
+                </div>
             }
             .into_any(),
             true,
@@ -1158,10 +1591,16 @@ fn OrderForm(
     view! {
         <div id="order" class="mx-auto max-w-2xl scroll-mt-20">
             {(!title.is_empty()).then(|| view! {
-                <h2 class="text-center text-2xl leading-tight md:text-3xl" style=format!("{}", t.heading)>{title}</h2>
+                <h2 class=if matches!(t.layout, "problem_solution" | "minimal_order") {
+                        "text-left text-2xl leading-tight md:text-3xl"
+                    } else {
+                        "text-center text-2xl leading-tight md:text-3xl"
+                    }
+                    style=format!("{}", t.heading)>{title}</h2>
             })}
             {(!subtitle.is_empty()).then(|| view! {
-                <p class="mt-2 text-center" style=format!("color:{}", t.muted)>{subtitle}</p>
+                <p class=if matches!(t.layout, "problem_solution" | "minimal_order") { "mt-2 text-left" } else { "mt-2 text-center" }
+                    style=format!("color:{}", t.muted)>{subtitle}</p>
             })}
             <Show
                 when=move || done.get().is_none()
@@ -1423,7 +1862,7 @@ fn LandingRender(page: LandingPage, campaign: String, ad: String) -> impl IntoVi
             "!function(f,b,e,v,n,t,s){{if(f.fbq)return;n=f.fbq=function(){{n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)}};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','{pixel}');fbq('track','PageView');"
         )
     };
-    let visible: Vec<LandingSection> = page.sections.iter().filter(|s| s.visible).cloned().collect();
+    let visible: Vec<LandingSection> = ordered_sections(&page);
     let has_form = visible.iter().any(|s| s.kind == "order_form");
     let headline = page.headline().to_string();
     let c = page.contact.clone();
@@ -1436,7 +1875,9 @@ fn LandingRender(page: LandingPage, campaign: String, ad: String) -> impl IntoVi
                     src=format!("https://www.facebook.com/tr?id={pixel}&ev=PageView&noscript=1")/>
             </noscript>
         })}
-        <div class="min-h-screen pb-20" style=format!("background:{};color:{};font-family:{}", t.bg, t.text, t.font)>
+        <div class="min-h-screen pb-24"
+            style=format!("background:{};color:{};font-family:{};font-size:{}px", t.bg, t.text, t.font,
+                match t.layout { "problem_solution" => 18, "offer_blast" | "fb_video" => 17, _ => 16 })>
             {visible.into_iter().map(|s| render_section(&ctx, &s, campaign.clone(), ad.clone())).collect_view()}
             {(!has_form).then(|| {
                 let s = LandingSection::new("order_form");
@@ -1444,12 +1885,20 @@ fn LandingRender(page: LandingPage, campaign: String, ad: String) -> impl IntoVi
             })}
         </div>
         <div class="fixed inset-x-0 bottom-0 z-40 px-3 py-2"
-            style=format!("background:{};border-top:2px solid {}", t.surface, t.border)>
+            style=match t.layout {
+                "offer_blast" => format!("background:{};border-top:3px solid {}", accent, t.border),
+                "fb_video" => format!("background:{};border-top:3px solid {}", t.surface, accent),
+                _ => format!("background:{};border-top:2px solid {}", t.surface, t.border),
+            }>
             <div class="mx-auto flex max-w-3xl items-stretch gap-2">
                 {(!c.call.trim().is_empty()).then(|| view! {
                     <a href=format!("tel:{}", c.call.trim())
                         class="grid place-items-center px-4 font-bold"
-                        style=format!("border:2px solid {};color:{}", t.border, t.text)>"কল করুন"</a>
+                        style=if t.layout == "offer_blast" {
+                            format!("border:2px solid {};color:{}", on_accent(&accent), on_accent(&accent))
+                        } else {
+                            format!("border:2px solid {};color:{}", t.border, t.text)
+                        }>"কল করুন"</a>
                 })}
                 {(!c.whatsapp.trim().is_empty()).then(|| view! {
                     <a href=whatsapp_link(&c.whatsapp) target="_blank" rel="noopener"
@@ -1457,22 +1906,39 @@ fn LandingRender(page: LandingPage, campaign: String, ad: String) -> impl IntoVi
                         "WhatsApp"
                     </a>
                 })}
-                <a href="#order" class="flex-1 py-3 text-center text-lg font-extrabold"
-                    style=format!("background:{};color:{};{}", accent, on_accent(&accent), t.button)>
+                {(matches!(t.layout, "minimal_order" | "offer_blast"))
+                    .then(|| page.products.first().cloned())
+                    .flatten()
+                    .map(|prod| view! {
+                        <span class="hidden place-items-center px-2 text-lg font-extrabold sm:grid"
+                            style=format!("color:{}", if t.layout == "offer_blast" { on_accent(&accent).to_string() } else { accent.clone() })>
+                            {tk(prod.discounted_price())}
+                        </span>
+                    })}
+                <a href="#order"
+                    class=if t.layout == "fb_video" {
+                        "flex-1 py-4 text-center text-xl font-extrabold"
+                    } else {
+                        "flex-1 py-3 text-center text-lg font-extrabold"
+                    }
+                    style=if t.layout == "offer_blast" {
+                        format!("background:{};color:{}", t.text, t.bg)
+                    } else {
+                        format!("background:{};color:{};{}", accent, on_accent(&accent), t.button)
+                    }>
                     {page.button_text().to_string()}
                 </a>
             </div>
         </div>
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn templates_and_sections_complete() {
-        assert_eq!(TEMPLATES.len(), 10);
+        assert_eq!(TEMPLATES.len(), 16);
         for key in LANDING_TEMPLATES {
             assert_eq!(template(key).key, key);
         }
@@ -1486,6 +1952,52 @@ mod tests {
             assert!(!section_fields(kind).is_empty(), "{kind}");
         }
         assert!(default_sections().iter().any(|s| s.kind == "order_form"));
+    }
+
+    #[test]
+    fn fb_styles_have_distinct_layouts_and_orders() {
+        let fb = ["fb_video", "problem_solution", "review_wall", "offer_blast", "minimal_order", "before_after"];
+        for key in fb {
+            assert_eq!(template(key).layout, key);
+            let secs = template_sections(key);
+            assert!(secs.iter().any(|s| s.kind == "order_form"), "{key}");
+            assert!(secs.iter().all(|s| is_section_kind(&s.kind)), "{key}");
+        }
+        for key in ["pop", "noir", "organic"] {
+            assert_eq!(template(key).layout, "classic");
+        }
+        // Same content, different archetype order; classics keep editor order.
+        let kinds = |tpl: &str| {
+            let page = LandingPage {
+                template: tpl.into(),
+                sections: ["topbar", "header", "hero", "countdown", "trust", "features", "problems", "video",
+                    "photo_story", "comparison", "numbers", "reviews", "packages", "price", "faq", "order_form", "footer"]
+                    .iter().map(|k| LandingSection::new(k)).collect(),
+                ..Default::default()
+            };
+            ordered_sections(&page).iter().map(|s| s.kind.clone()).collect::<Vec<_>>()
+        };
+        let pos = |v: &[String], k: &str| v.iter().position(|x| x == k).unwrap();
+        let classic = kinds("pop");
+        assert_eq!(pos(&classic, "countdown"), 3);
+        let video = kinds("fb_video");
+        assert_eq!(pos(&video, "video"), pos(&video, "hero") + 1);
+        let problem = kinds("problem_solution");
+        assert_eq!(pos(&problem, "problems"), pos(&problem, "hero") + 1);
+        let review = kinds("review_wall");
+        assert!(pos(&review, "reviews") < pos(&review, "features"));
+        let offer = kinds("offer_blast");
+        assert!(pos(&offer, "countdown") < pos(&offer, "hero"));
+        assert_eq!(pos(&offer, "price"), pos(&offer, "hero") + 1);
+        let minimal = kinds("minimal_order");
+        assert_eq!(pos(&minimal, "order_form"), pos(&minimal, "hero") + 1);
+        let ba = kinds("before_after");
+        assert_eq!(pos(&ba, "photo_story"), pos(&ba, "hero") + 1);
+        assert!(pos(&ba, "comparison") < pos(&ba, "features"));
+        for v in [&video, &problem, &review, &offer, &minimal, &ba] {
+            assert_eq!(v.len(), classic.len());
+            assert_eq!(v.last().map(String::as_str), Some("footer"));
+        }
     }
 
     #[test]

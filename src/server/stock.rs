@@ -20,6 +20,7 @@ pub struct Line {
 #[derive(Debug)]
 pub enum StockError {
     Short { name: String, available: i64 },
+    Missing,
     Db(String),
 }
 
@@ -28,6 +29,7 @@ impl std::fmt::Display for StockError {
         match self {
             StockError::Short { name, available } if *available > 0 => write!(f, "Only {available} left of {name}"),
             StockError::Short { name, .. } => write!(f, "{name} is out of stock"),
+            StockError::Missing => write!(f, "Some items in your cart are no longer available. Please update your cart."),
             StockError::Db(e) => write!(f, "Stock update failed: {e}"),
         }
     }
@@ -126,7 +128,9 @@ pub async fn release(lines: &[Line]) {
     }
 }
 
-/// Takes every line or nothing. Deleted products/variants are skipped.
+/// Takes every line or nothing. A line that vanished (deleted product/variant/
+/// combo, or a plain line whose product gained variants) fails the whole
+/// reservation instead of silently selling without stock.
 pub async fn reserve(lines: &[Line]) -> Result<Vec<After>, StockError> {
     let mut taken = vec![];
     let mut after = vec![];
@@ -136,7 +140,10 @@ pub async fn reserve(lines: &[Line]) -> Result<Vec<After>, StockError> {
                 taken.push(l.clone());
                 after.push(a);
             }
-            Ok(None) => {}
+            Ok(None) => {
+                release(&taken).await;
+                return Err(StockError::Missing);
+            }
             Err(e) => {
                 release(&taken).await;
                 return Err(e);

@@ -208,6 +208,16 @@ pub async fn create_order(input: &OrderInput, customer_id: &str, opts: &CreateOp
     if input.items.iter().any(|i| i.quantity < 1 || i.quantity > rules::MAX_ITEM_QUANTITY) {
         return Err(format!("Quantity must be between 1 and {}", rules::MAX_ITEM_QUANTITY));
     }
+    // Cap applies per product+variant+combo after merging split lines.
+    {
+        let mut merged: std::collections::HashMap<(&str, &str, &str), i64> = std::collections::HashMap::new();
+        for i in &input.items {
+            *merged.entry((&i.product_id, &i.variant_id, &i.combo_id)).or_default() += i.quantity;
+        }
+        if merged.values().any(|q| *q > rules::MAX_ITEM_QUANTITY) {
+            return Err(format!("Quantity must be between 1 and {}", rules::MAX_ITEM_QUANTITY));
+        }
+    }
     let ids: Vec<String> = input.items.iter().filter(|i| i.combo_id.is_empty()).map(|i| i.product_id.clone()).collect();
     let products = find_vec(&col::<Product>(PRODUCTS), doc! { "_id": { "$in": &ids }, "is_active": true }, None, None)
         .await
@@ -295,7 +305,7 @@ pub async fn create_order(input: &OrderInput, customer_id: &str, opts: &CreateOp
         Some(PaymentInfo {
             status: "unverified".into(),
             transaction_id: rules::clean(&opts.transaction_id, 60),
-            number: rules::clean(&opts.sender_number, 20),
+            number: rules::phone_key(&opts.sender_number),
             ..Default::default()
         })
     } else if let Some(gateway) = payment_method.strip_prefix("online-") {

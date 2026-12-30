@@ -203,6 +203,90 @@ pub async fn admin_login(Form(form): Form<AdminLoginForm>) -> Response {
     resp
 }
 
+// ---------- Shopper sign-in / sign-up (plain forms, no hydration needed) ----------
+
+#[derive(serde::Deserialize, Default)]
+pub struct CustomerAuthForm {
+    #[serde(default)]
+    full_name: String,
+    #[serde(default)]
+    email: String,
+    #[serde(default)]
+    phone: String,
+    #[serde(default)]
+    password: String,
+}
+
+fn signed_in_redirect(user: &super::auth::UserDoc) -> Response {
+    use super::auth::session_cookie;
+    let dest = if user.is_staff() { "/admin" } else { "/account" };
+    let mut resp = axum::response::Redirect::to(dest).into_response();
+    if let Ok(v) = axum::http::HeaderValue::from_str(&session_cookie(user)) {
+        resp.headers_mut().append(header::SET_COOKIE, v);
+    }
+    resp
+}
+
+/// POST /api/customer-login — same pre-hydration reason as admin_login: the
+/// shop /login form must work before the WASM bundle loads.
+pub async fn customer_login(Form(form): Form<CustomerAuthForm>) -> Response {
+    use super::auth::{verify_password, UserDoc};
+    use super::db::{col, USERS};
+    let back = |err: &str| axum::response::Redirect::to(&format!("/login?error={err}")).into_response();
+    let user = col::<UserDoc>(USERS)
+        .find_one(bson::doc! { "email": form.email.trim().to_lowercase() })
+        .await
+        .ok()
+        .flatten()
+        .filter(|u| verify_password(&form.password, &u.password_hash));
+    let Some(user) = user else { return back("invalid") };
+    if !user.is_active {
+        return back("disabled");
+    }
+    signed_in_redirect(&user)
+}
+
+/// POST /api/customer-register — plain-form twin of the `register` server fn.
+pub async fn customer_register(Form(form): Form<CustomerAuthForm>) -> Response {
+    use super::auth::{hash_password, UserDoc};
+    use super::db::{col, new_id, now_ms, USERS};
+    let back = |err: &str| axum::response::Redirect::to(&format!("/login?mode=signup&error={err}")).into_response();
+    let email = form.email.trim().to_lowercase();
+    if form.full_name.trim().is_empty() || !rules::is_email(&email) {
+        return back("badinput");
+    }
+    if form.password.chars().count() < rules::MIN_PASSWORD {
+        return back("weak");
+    }
+    if !form.phone.trim().is_empty() && !rules::valid_mobile(&form.phone) {
+        return back("badphone");
+    }
+    let users = col::<UserDoc>(USERS);
+    if users.find_one(bson::doc! { "email": &email }).await.ok().flatten().is_some() {
+        return back("exists");
+    }
+    let user = UserDoc {
+        id: new_id(),
+        full_name: rules::clean(&form.full_name, 100),
+        email,
+        password_hash: hash_password(&form.password),
+        phone: rules::clean(&form.phone, 20),
+        role: "customer".into(),
+        is_active: true,
+        created_at: now_ms(),
+        ..Default::default()
+    };
+    if users.insert_one(&user).await.is_err() {
+        return back("failed");
+    }
+    // Verification link, best-effort (same as the server fn).
+    let verify_user = user.clone();
+    tokio::spawn(async move {
+        let _ = crate::api::auth::issue_auth_link(&verify_user, "verify").await;
+    });
+    signed_in_redirect(&user)
+}
+
 // ---------- Phase 10: service worker + Google sign-in ----------
 
 /// GET /sw.js — the push service worker, served from the root so its scope is the
@@ -225,14 +309,29 @@ pub fn google_configured() -> bool {
         && std::env::var("GOOGLE_CLIENT_SECRET").map(|v| !v.trim().is_empty()).unwrap_or(false)
 }
 
-fn app_base(headers: &HeaderMap) -> String {
-    if let Ok(url) = std::env::var("APP_URL") {
-        let url = url.trim().trim_end_matches('/');
-        if !url.is_empty() {
-            return url.to_string();
+/// Public origin for OAuth redirect_uri: APP_URL, else SITE_URL, else the
+/// forwarded host (Vercel proxy), else Host. The redirect_uri sent to Google
+/// must byte-match one registered in Google Console, e.g.
+/// https://amar-bazar-rust.vercel.app/api/auth/google/callback — behind the
+/// Vercel rewrite the plain Host is the Render domain, so APP_URL/SITE_URL
+/// (render.yaml) or x-forwarded-host has to win.
+pub fn app_base(headers: &HeaderMap) -> String {
+    for key in ["APP_URL", "SITE_URL"] {
+        if let Ok(url) = std::env::var(key) {
+            let url = url.trim().trim_end_matches('/');
+            if !url.is_empty() {
+                return url.to_string();
+            }
         }
     }
-    let host = headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("127.0.0.1:3000");
+    let host = headers
+        .get("x-forwarded-host")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(',').next())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| headers.get(header::HOST).and_then(|v| v.to_str().ok()))
+        .unwrap_or("127.0.0.1:3000");
     let scheme = if host.starts_with("127.0.0.1") || host.starts_with("localhost") { "http" } else { "https" };
     format!("{scheme}://{host}")
 }
@@ -249,7 +348,7 @@ fn url_encode(s: &str) -> String {
 /// GET /api/auth/google — authorization-code flow start (state in a short cookie).
 pub async fn google_start(headers: HeaderMap) -> Response {
     if !google_configured() {
-        return axum::response::Redirect::to("/login").into_response();
+        return axum::response::Redirect::to("/login?google=unavailable").into_response();
     }
     let client_id = std::env::var("GOOGLE_CLIENT_ID").unwrap_or_default();
     let state = super::push::b64url(&rand::random::<[u8; 16]>());
@@ -262,7 +361,8 @@ pub async fn google_start(headers: HeaderMap) -> Response {
         url_encode(&state),
     );
     let mut resp = axum::response::Redirect::to(&url).into_response();
-    if let Ok(v) = axum::http::HeaderValue::from_str(&format!("google_state={state}; HttpOnly; Path=/api/auth; Max-Age=600; SameSite=Lax")) {
+    let secure = if std::env::var("COOKIE_SECURE").as_deref() == Ok("1") { "; Secure" } else { "" };
+    if let Ok(v) = axum::http::HeaderValue::from_str(&format!("google_state={state}; HttpOnly; Path=/api/auth; Max-Age=600; SameSite=Lax{secure}")) {
         resp.headers_mut().insert(header::SET_COOKIE, v);
     }
     resp

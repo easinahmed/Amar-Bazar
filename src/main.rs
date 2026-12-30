@@ -48,6 +48,8 @@ async fn async_main() {
         .route("/healthz", get(|| async { "ok" }))
         .route("/sw.js", get(server::routes::service_worker))
         .route("/api/admin-login", post(server::routes::admin_login))
+        .route("/api/customer-login", post(server::routes::customer_login))
+        .route("/api/customer-register", post(server::routes::customer_register))
         .route("/api/auth/google", get(server::routes::google_start))
         .route("/api/auth/google/callback", get(server::routes::google_callback))
         .route("/api/upload", post(server::routes::upload).layer(DefaultBodyLimit::max(11 * 1024 * 1024)))

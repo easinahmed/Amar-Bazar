@@ -43,12 +43,16 @@ pub struct Cart {
 
 impl Cart {
     pub fn add(&self, id: &str, qty: u32) {
+        // Server caps a line at MAX_ITEM_QUANTITY; cap here so checkout never
+        // rejects a cart the shopper built up past it.
+        let cap = crate::rules::MAX_ITEM_QUANTITY as u32;
         self.items.update(|v| match v.iter_mut().find(|i| i.0 == id) {
-            Some(i) => i.1 += qty,
-            None => v.push((id.to_string(), qty)),
+            Some(i) => i.1 = (i.1 + qty).min(cap),
+            None => v.push((id.to_string(), qty.min(cap))),
         });
     }
     pub fn set_qty(&self, id: &str, qty: u32) {
+        let qty = qty.min(crate::rules::MAX_ITEM_QUANTITY as u32);
         self.items.update(|v| {
             if qty == 0 {
                 v.retain(|i| i.0 != id)
@@ -177,6 +181,7 @@ pub fn App() -> impl IntoView {
                     <Route path=StaticSegment("payment-policy") view=|| view! { <InfoPage slug="payment-policy"/> }/>
                     <Route path=StaticSegment("how-to-order") view=|| view! { <InfoPage slug="how-to-order"/> }/>
                     <Route path=StaticSegment("support") view=|| view! { <InfoPage slug="support"/> }/>
+                    <Route path=ParamSegment("slug") view=CmsPage/>
                 </ParentRoute>
             </Routes>
         </Router>

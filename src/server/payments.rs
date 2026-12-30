@@ -197,14 +197,17 @@ pub async fn public_shop() -> Result<PublicShopSettings, String> {
 /// Absolute site origin for callback URLs: SITE_URL env wins, else the request Host
 /// (with x-forwarded-proto behind a proxy), else the dev default.
 pub fn site_url(headers: Option<&HeaderMap>) -> String {
-    if let Ok(u) = std::env::var("SITE_URL") {
-        let u = u.trim().trim_end_matches('/');
-        if !u.is_empty() {
-            return u.to_string();
+    for key in ["SITE_URL", "APP_URL"] {
+        if let Ok(u) = std::env::var(key) {
+            let u = u.trim().trim_end_matches('/');
+            if !u.is_empty() {
+                return u.to_string();
+            }
         }
     }
     if let Some(h) = headers {
-        if let Some(host) = h.get("host").and_then(|v| v.to_str().ok()).filter(|s| !s.is_empty()) {
+        let forwarded = h.get("x-forwarded-host").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map(str::trim).filter(|s| !s.is_empty());
+        if let Some(host) = forwarded.or_else(|| h.get("host").and_then(|v| v.to_str().ok()).filter(|s| !s.is_empty())) {
             let proto = h
                 .get("x-forwarded-proto")
                 .and_then(|v| v.to_str().ok())
@@ -748,6 +751,21 @@ pub async fn start(order_id: &str, gateway: &str, phone: &str, headers: Option<&
     }
     if order.status == "Cancelled" {
         return Err("This order was cancelled. Please place a new order.".into());
+    }
+    if order.status == "Delivered" {
+        return Err("This order is already delivered.".into());
+    }
+    // Online payment only for orders placed as online: a COD/manual order
+    // must not also collect online (double payment), and an abandoned attempt
+    // must not make a COD order expiry-sweep eligible. Staff may convert.
+    let is_staff = user.as_ref().map(|u| u.is_staff()).unwrap_or(false);
+    if !is_staff && !order.payment_method.starts_with("online-") {
+        return Err("This order was not placed with online payment.".into());
+    }
+    // Gateway must be visible where the order came from.
+    let want = if order.source.starts_with("landing:") { "landing" } else { "checkout" };
+    if !is_staff && g.visibility != want {
+        return Err(format!("gateway not configured: {} is not shown for this order.", gateway_name(&gateway)));
     }
     if let Some(info) = &order.payment {
         if info.state == "paid" || info.status == "verified" {

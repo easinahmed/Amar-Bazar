@@ -131,16 +131,27 @@ impl Default for Product {
     }
 }
 
+/// Discount percent of `price` against `original`, rounded half-up; 0 when there
+/// is no real discount. The one formula every badge (card, detail, combo) uses,
+/// so a product never shows two different percents in two places.
+pub fn discount_pct(price: i64, original: i64) -> i64 {
+    if original <= 0 || price < 0 || original <= price {
+        0
+    } else {
+        ((original - price) * 100 + original / 2) / original
+    }
+}
+
 impl Product {
     pub fn save(&self) -> i64 {
         (self.original_price - self.price).max(0)
     }
     pub fn save_pct(&self) -> i64 {
-        if self.original_price <= 0 {
-            0
-        } else {
-            (self.save() * 100 + self.original_price / 2) / self.original_price
-        }
+        discount_pct(self.price, self.original_price)
+    }
+    /// Any variant (or the base price) is discounted.
+    pub fn has_discount(&self) -> bool {
+        self.save() > 0 || self.variants.iter().any(|v| v.is_active && v.original_price > v.price)
     }
     /// Storefront badge text, strongest first.
     pub fn tag(&self) -> &'static str {
@@ -306,11 +317,7 @@ impl Combo {
         (self.separately_price - self.price).max(0)
     }
     pub fn save_pct(&self) -> i64 {
-        if self.separately_price <= 0 {
-            0
-        } else {
-            (self.save() * 100 + self.separately_price / 2) / self.separately_price
-        }
+        discount_pct(self.price, self.separately_price)
     }
     pub fn image(&self) -> Option<&str> {
         self.images.first().map(String::as_str)
@@ -2089,6 +2096,13 @@ mod tests {
         let p: Product = serde_json::from_str(r#"{"_id":"a","name":"x"}"#).unwrap();
         assert!(p.is_active);
         assert_eq!(p.save_pct(), 0);
+        // Badge percent: half-up rounding, no discount / inverted prices = 0,
+        // a 1-taka cut on 10000 rounds to 0 (badge hidden, strikethrough stays).
+        assert_eq!(discount_pct(1940, 1990), 3);
+        assert_eq!(discount_pct(850, 900), 6);
+        assert_eq!(discount_pct(900, 850), 0);
+        assert_eq!(discount_pct(9999, 10000), 0);
+        assert_eq!(discount_pct(0, 0), 0);
         let p = Product { price: 1550, original_price: 1600, ..Default::default() };
         assert_eq!((p.save(), p.save_pct()), (50, 3));
     }

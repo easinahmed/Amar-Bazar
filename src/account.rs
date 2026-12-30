@@ -1,68 +1,70 @@
 //! Shopper accounts: sign in / sign up, my orders (with cancel), and order tracking.
 
 use crate::admin::{err_text, status_label, StatusBadge};
-use crate::api::auth::{forgot_password, google_enabled, login, logout, me, register, resend_verification, reset_password, verify_email};
+use crate::api::auth::{change_password, forgot_password, google_enabled, logout, me, resend_verification, reset_password, update_profile, verify_email};
 use crate::api::orders::{cancel_my_order, my_orders, track_order};
 use crate::api::payments::{get_public_shop_settings, start_payment};
 use crate::model::{tk, Order};
 use crate::ui::{BTN, BTN_OUT};
 use leptos::prelude::*;
 use leptos_meta::Title;
-use leptos_router::hooks::use_navigate;
 
 const INPUT: &str = "w-full border border-gray-300 px-3 py-2.5 outline-none focus:border-brand";
 
+/// Sign in / sign up as a PLAIN form POST (/api/customer-login|register),
+/// like the admin login: it works before the WASM bundle hydrates, where the
+/// old server-fn form fell back to a native GET reload and lost the input.
+/// Mode + errors come back in the query string (?mode=signup&error=exists,
+/// ?google=failed|unavailable from the OAuth routes).
 #[component]
 pub fn LoginPage() -> impl IntoView {
-    let signup = RwSignal::new(false);
-    let name = RwSignal::new(String::new());
-    let email = RwSignal::new(String::new());
-    let phone = RwSignal::new(String::new());
-    let password = RwSignal::new(String::new());
-    let error = RwSignal::new(String::new());
-    let act = Action::new(|(up, n, e, ph, pw): &(bool, String, String, String, String)| {
-        let (up, n, e, ph, pw) = (*up, n.clone(), e.clone(), ph.clone(), pw.clone());
-        async move { if up { register(n, e, pw, ph).await } else { login(e, pw).await } }
-    });
-    let navigate = use_navigate();
-    Effect::new(move |_| match act.value().get() {
-        Some(Ok(u)) => navigate(if u.is_staff() { "/admin" } else { "/account" }, Default::default()),
-        Some(Err(e)) => error.set(err_text(&e)),
-        None => {}
-    });
-    let submit = move |ev: leptos::ev::SubmitEvent| {
-        ev.prevent_default();
-        error.set(String::new());
-        act.dispatch((signup.get(), name.get(), email.get(), phone.get(), password.get()));
+    let query = leptos_router::hooks::use_query_map();
+    let signup = move || query.read().get("mode").as_deref() == Some("signup");
+    let error = move || {
+        let q = query.read();
+        match (q.get("error").as_deref(), q.get("google").as_deref()) {
+            (Some("invalid"), _) => "ইমেইল বা পাসওয়ার্ড ভুল।",
+            (Some("disabled"), _) => "আপনার অ্যাকাউন্ট বন্ধ করা আছে। সাপোর্টে যোগাযোগ করুন।",
+            (Some("exists"), _) => "এই ইমেইলে আগেই অ্যাকাউন্ট আছে — সাইন ইন করুন।",
+            (Some("weak"), _) => "পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।",
+            (Some("badphone"), _) => "সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX), অথবা খালি রাখুন।",
+            (Some("badinput"), _) => "নাম ও সঠিক ইমেইল দিন।",
+            (Some(_), _) => "কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন।",
+            (_, Some("failed")) => "Google সাইন ইন হয়নি। আবার চেষ্টা করুন, অথবা ইমেইল-পাসওয়ার্ড দিয়ে সাইন ইন করুন।",
+            (_, Some("unavailable")) => "Google সাইন ইন এখনো চালু হয়নি। ইমেইল-পাসওয়ার্ড দিয়ে সাইন ইন করুন।",
+            _ => "",
+        }
     };
-    let tab = move |on: bool| if on { "flex-1 border-b-2 border-brand pb-2 font-semibold text-brand" } else { "flex-1 border-b-2 border-transparent pb-2 text-gray-500" };
+    let tab = |on: bool| if on { "flex-1 border-b-2 border-brand pb-2 text-center font-semibold text-brand" } else { "flex-1 border-b-2 border-transparent pb-2 text-center text-gray-500" };
     view! {
         <Title text="Sign in — Amar Bazar"/>
         <div class="mx-auto max-w-md px-4 py-12">
-            <form on:submit=submit class="space-y-4 bg-white p-6 shadow-sm">
-                <div class="flex text-center">
-                    <button type="button" class=move || tab(!signup.get()) on:click=move |_| signup.set(false)>"সাইন ইন"</button>
-                    <button type="button" class=move || tab(signup.get()) on:click=move |_| signup.set(true)>"নতুন অ্যাকাউন্ট"</button>
+            <div class="space-y-4 bg-white p-6 shadow-sm">
+                <div class="flex">
+                    <a href="/login" class=move || tab(!signup())>"সাইন ইন"</a>
+                    <a href="/login?mode=signup" class=move || tab(signup())>"নতুন অ্যাকাউন্ট"</a>
                 </div>
-                <Show when=move || signup.get()>
-                    <label class="block text-sm"><span class="mb-1 block">"নাম *"</span><input class=INPUT bind:value=name autocomplete="name"/></label>
-                    <label class="block text-sm"><span class="mb-1 block">"মোবাইল"</span><input class=INPUT bind:value=phone type="tel" autocomplete="tel"/></label>
-                </Show>
-                <label class="block text-sm"><span class="mb-1 block">"ইমেইল *"</span><input class=INPUT type="email" required bind:value=email autocomplete="email"/></label>
-                <label class="block text-sm"><span class="mb-1 block">"পাসওয়ার্ড * (৮+ অক্ষর)"</span>
-                    <input class=INPUT type="password" required bind:value=password autocomplete=move || if signup.get() { "new-password" } else { "current-password" }/>
-                </label>
-                <Show when=move || !error.read().is_empty()><p class="text-sm text-red-600" role="alert">{move || error.get()}</p></Show>
-                <button type="submit" disabled=move || act.pending().get() class=format!("{BTN} w-full py-3 disabled:opacity-60")>
-                    {move || if signup.get() { "অ্যাকাউন্ট খুলুন" } else { "সাইন ইন" }}
-                </button>
-                <Show when=move || !signup.get()>
+                {move || (!error().is_empty()).then(|| view! { <p class="text-sm text-red-600" role="alert">{error()}</p> })}
+                <form method="post" action=move || if signup() { "/api/customer-register" } else { "/api/customer-login" } class="space-y-4">
+                    <Show when=signup>
+                        <label class="block text-sm"><span class="mb-1 block">"নাম *"</span><input class=INPUT name="full_name" required autocomplete="name"/></label>
+                        <label class="block text-sm"><span class="mb-1 block">"মোবাইল"</span><input class=INPUT name="phone" type="tel" autocomplete="tel" placeholder="01XXXXXXXXX"/></label>
+                    </Show>
+                    <label class="block text-sm"><span class="mb-1 block">"ইমেইল *"</span><input class=INPUT name="email" type="email" required autocomplete="email"/></label>
+                    <label class="block text-sm"><span class="mb-1 block">"পাসওয়ার্ড * (৮+ অক্ষর)"</span>
+                        <input class=INPUT name="password" type="password" required autocomplete=move || if signup() { "new-password" } else { "current-password" }/>
+                    </label>
+                    <button type="submit" class=format!("{BTN} w-full py-3")>
+                        {move || if signup() { "অ্যাকাউন্ট খুলুন" } else { "সাইন ইন" }}
+                    </button>
+                </form>
+                <Show when=move || !signup()>
                     <p class="text-center text-sm">
                         <a href="/forgot-password" class="text-brand underline">"পাসওয়ার্ড ভুলে গেছেন?"</a>
                     </p>
                 </Show>
                 <GoogleButton/>
-            </form>
+            </div>
         </div>
     }
 }
@@ -88,7 +90,7 @@ fn RetryPayment(order_id: String, phone: String) -> impl IntoView {
             <p class="text-sm font-semibold">"অনলাইন পেমেন্ট বাকি আছে — আবার চেষ্টা করুন:"</p>
             <div class="mt-2 flex flex-wrap gap-2">
                 <Transition fallback=|| ()>
-                {move || shop.get().and_then(Result::ok).map(|s| s.gateways).unwrap_or_default().into_iter().map(|g| {
+                {move || shop.get().and_then(Result::ok).map(|s| s.gateways_for("checkout")).unwrap_or_default().into_iter().map(|g| {
                     let gw = g.gateway.clone();
                     view! {
                         <button class=BTN_OUT disabled=move || start.pending().get()
@@ -144,6 +146,54 @@ fn OrderCard(o: Order, #[prop(optional)] on_cancel: Option<Callback<String>>, #[
     }
 }
 
+/// Edit name/phone/address (update_profile) + change password — the backend
+/// had both, the account page never called them.
+#[component]
+fn ProfileForm(name0: String, phone0: String, address0: String) -> impl IntoView {
+    let name = RwSignal::new(name0);
+    let phone = RwSignal::new(phone0);
+    let address = RwSignal::new(address0);
+    let notice = RwSignal::new(String::new());
+    let save = Action::new(|(n, p, a): &(String, String, String)| update_profile(n.clone(), p.clone(), a.clone()));
+    let current = RwSignal::new(String::new());
+    let new_pw = RwSignal::new(String::new());
+    let pw_notice = RwSignal::new(String::new());
+    let change = Action::new(|(c, n): &(String, String)| change_password(c.clone(), n.clone()));
+    Effect::new(move |_| match save.value().get() {
+        Some(Ok(_)) => notice.set("প্রোফাইল সেভ হয়েছে।".into()),
+        Some(Err(e)) => notice.set(err_text(&e)),
+        None => {}
+    });
+    Effect::new(move |_| match change.value().get() {
+        Some(Ok(())) => {
+            pw_notice.set("পাসওয়ার্ড বদলানো হয়েছে।".into());
+            current.set(String::new());
+            new_pw.set(String::new());
+        }
+        Some(Err(e)) => pw_notice.set(err_text(&e)),
+        None => {}
+    });
+    view! {
+        <div class="grid gap-4 sm:grid-cols-2">
+            <form class="space-y-3 bg-white p-5 shadow-sm" on:submit=move |ev| { ev.prevent_default(); notice.set(String::new()); save.dispatch((name.get(), phone.get(), address.get())); }>
+                <h2 class="font-semibold">"আমার তথ্য"</h2>
+                <label class="block text-sm"><span class="mb-1 block">"নাম"</span><input class=INPUT bind:value=name autocomplete="name"/></label>
+                <label class="block text-sm"><span class="mb-1 block">"মোবাইল"</span><input class=INPUT bind:value=phone type="tel" autocomplete="tel"/></label>
+                <label class="block text-sm"><span class="mb-1 block">"ঠিকানা"</span><textarea class=INPUT rows="2" bind:value=address autocomplete="street-address"></textarea></label>
+                <Show when=move || !notice.read().is_empty()><p class="text-sm text-gray-700">{move || notice.get()}</p></Show>
+                <button type="submit" disabled=move || save.pending().get() class=format!("{BTN} disabled:opacity-60")>"সেভ করুন"</button>
+            </form>
+            <form class="space-y-3 bg-white p-5 shadow-sm" on:submit=move |ev| { ev.prevent_default(); pw_notice.set(String::new()); change.dispatch((current.get(), new_pw.get())); }>
+                <h2 class="font-semibold">"পাসওয়ার্ড বদলান"</h2>
+                <label class="block text-sm"><span class="mb-1 block">"বর্তমান পাসওয়ার্ড"</span><input class=INPUT type="password" required bind:value=current autocomplete="current-password"/></label>
+                <label class="block text-sm"><span class="mb-1 block">"নতুন পাসওয়ার্ড (৮+ অক্ষর)"</span><input class=INPUT type="password" required bind:value=new_pw autocomplete="new-password"/></label>
+                <Show when=move || !pw_notice.read().is_empty()><p class="text-sm text-gray-700">{move || pw_notice.get()}</p></Show>
+                <button type="submit" disabled=move || change.pending().get() class=format!("{BTN} disabled:opacity-60")>"পাসওয়ার্ড বদলান"</button>
+            </form>
+        </div>
+    }
+}
+
 #[component]
 pub fn AccountPage() -> impl IntoView {
     let user = Resource::new(|| (), |_| me());
@@ -178,6 +228,7 @@ pub fn AccountPage() -> impl IntoView {
                             <button class=format!("{BTN_OUT} ml-auto") on:click=move |_| { out.dispatch(()); }>"সাইন আউট"</button>
                         </div>
                         <Show when=move || !error.read().is_empty()><p class="text-sm text-red-600">{move || error.get()}</p></Show>
+                        <ProfileForm name0=u.full_name.clone() phone0=u.phone.clone() address0=u.address.clone()/>
                         <h2 class="font-semibold">"আমার অর্ডার"</h2>
                         {move || orders.get().map(|r| match r {
                             Ok(list) if list.is_empty() => view! { <p class="text-gray-500">"এখনো কোনো অর্ডার নেই।"</p> }.into_any(),

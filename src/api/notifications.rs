@@ -114,7 +114,7 @@ pub async fn push_subscribe(
     lang: String,
 ) -> Result<(), ServerFnError> {
     use crate::model::PushSubscription;
-    use crate::rules::{clean, phone_key};
+    use crate::rules::{clean, phone_key, valid_mobile};
     use crate::server::db::*;
     let endpoint = clean(&endpoint, 1000);
     if !endpoint.starts_with("https://") || p256dh.trim().is_empty() || auth.trim().is_empty() {
@@ -125,6 +125,9 @@ pub async fn push_subscribe(
     let secret = crate::server::push::b64url_decode(&auth).map_err(super::err)?;
     if key.len() != 65 || secret.len() < 16 {
         return Err(super::err("Invalid push subscription keys"));
+    }
+    if order_updates && !phone.trim().is_empty() && !valid_mobile(&phone) {
+        return Err(super::err("Enter a valid mobile number (01XXXXXXXXX) for order updates"));
     }
     let customer_id = crate::server::auth::current_user().await.map(|u| u.id).unwrap_or_default();
     let now = now_ms();

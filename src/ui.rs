@@ -176,9 +176,11 @@ pub fn Header() -> impl IntoView {
                     <HeadLink href="/wishlist" d=ic::HEART label=content.get("global.header.wishlist")/>
                     <button on:click=move |_| cart.open.set(true) class="relative flex flex-col items-center gap-0.5 text-ink hover:text-brand">
                         <Icon d=ic::CART/>
-                        <span class="absolute -top-1.5 right-0 md:right-1 grid place-items-center min-w-4 h-4 px-1 bg-brand text-[10px] text-white">
-                            {move || cart.count()}
-                        </span>
+                        {move || (cart.count() > 0).then(|| view! {
+                            <span class="absolute -top-1.5 right-0 md:right-1 grid place-items-center min-w-4 h-4 px-1 bg-brand text-[10px] text-white">
+                                {cart.count()}
+                            </span>
+                        })}
                         <span class="hidden md:block text-[13px]">{content.get("global.header.cart")}</span>
                     </button>
                     <HeadLink href="/category/all" d=ic::MENU label=content.get("global.header.more")/>
@@ -229,7 +231,7 @@ fn CategoryNav() -> impl IntoView {
                             {has_subs.then(|| view! {
                                 <div class="absolute left-0 top-full z-50 hidden md:group-hover:block min-w-48 bg-white py-2 shadow-lg">
                                     {c.subcategories.iter().map(|s| view! {
-                                        <a href=href.clone() class="block px-4 py-2 text-sm text-ink hover:bg-orange-50 hover:text-brand">{s.clone()}</a>
+                                        <a href=format!("{}?sub={}", href, encode(s)) class="block px-4 py-2 text-sm text-ink hover:bg-orange-50 hover:text-brand">{s.clone()}</a>
                                     }).collect_view()}
                                 </div>
                             })}
@@ -244,19 +246,15 @@ fn CategoryNav() -> impl IntoView {
 
 #[component]
 pub fn ProductImg(p: Product, #[prop(default = "text-7xl")] size: &'static str, #[prop(default = true)] badge: bool) -> impl IntoView {
-    let save = p.save();
+    let _ = badge;
+    // No badge here: cards already carry one "Save X%" badge; this used to add a
+    // second red "tk DISCOUNT" box under it on every discounted product.
     view! {
         <div class=format!("relative w-full aspect-square {} grid place-items-center overflow-hidden", tint(&p.category))>
             {match p.image() {
                 Some(u) => view! { <img src=u.to_string() alt=p.name.clone() loading="lazy" class="h-full w-full object-cover transition duration-300 group-hover:scale-105"/> }.into_any(),
                 None => view! { <span class=format!("{size} select-none font-bold text-brand/60")>{placeholder_letter(&p.name)}</span> }.into_any(),
             }}
-            {(badge && save > 0).then(|| view! {
-                <div class="absolute top-9 right-2 w-14 h-14 bg-red-600 text-white flex flex-col items-center justify-center leading-none shadow-md">
-                    <span class="text-lg font-bold">{save}<small class="text-[10px]">"tk"</small></span>
-                    <span class="text-[8px] font-semibold">"DISCOUNT"</span>
-                </div>
-            })}
         </div>
     }
 }
@@ -289,21 +287,22 @@ pub fn ProductCard(p: Product) -> impl IntoView {
     let id = p.id.clone();
     let tag = p.tag();
     let has_variants = !p.variants.is_empty();
+    let out = p.stock <= 0;
     let slug = p.slug.clone();
     view! {
         <div class="group relative flex flex-col border border-gray-200 bg-white p-2 transition hover:shadow-lg">
             {(!tag.is_empty()).then(|| view! {
                 <span class="absolute left-3 top-3 z-10 bg-brand px-1.5 py-0.5 text-[11px] font-semibold text-white">{tag}</span>
             })}
-            {(p.save() > 0).then(|| view! {
+            {(p.save_pct() > 0).then(|| view! {
                 <span class="absolute right-3 top-3 z-10 bg-green-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">{format!("Save {}%", p.save_pct())}</span>
             })}
             <a href=href.clone()><ProductImg p=p.clone()/></a>
             <crate::wishlist::WishlistHeart id=p.id.clone()/>
             <a href=href class="mt-3 line-clamp-2 min-h-12 px-1 font-medium leading-6 hover:text-brand">{p.name.clone()}</a>
             <div class="px-1 mt-1"><Price p=p.clone()/></div>
-            <button class=format!("{BTN_OUT} mt-3 w-full") on:click=move |_| add_or_open(cart, &id, has_variants, &slug)>
-                <Icon d=ic::CART cls="w-4 h-4"/>{content.get("shop.labels.add_to_cart")}
+            <button class=format!("{BTN_OUT} mt-3 w-full disabled:opacity-50") disabled=out on:click=move |_| add_or_open(cart, &id, has_variants, &slug)>
+                <Icon d=ic::CART cls="w-4 h-4"/>{if out { content.get("shop.labels.out_of_stock") } else { content.get("shop.labels.add_to_cart") }}
             </button>
         </div>
     }
@@ -319,6 +318,7 @@ pub fn BigCard(p: Product) -> impl IntoView {
     let (id, id2) = (p.id.clone(), p.id.clone());
     let tag = p.tag();
     let has_variants = !p.variants.is_empty();
+    let out = p.stock <= 0;
     let (slug, slug2) = (p.slug.clone(), p.slug.clone());
     view! {
         <div class="group relative grid grid-cols-[2fr_3fr] items-center gap-4 bg-white p-4 md:gap-8 md:p-6">
@@ -335,10 +335,10 @@ pub fn BigCard(p: Product) -> impl IntoView {
                     <span class="mt-2 inline-block bg-lime-400 px-2 py-0.5 text-xs font-semibold">"Save " {tk(p.save())}</span>
                 })}
                 <div class="mt-5 flex flex-wrap gap-2">
-                    <button class=BTN_OUT on:click=move |_| add_or_open(cart, &id, has_variants, &slug)>
-                        <Icon d=ic::CART cls="w-4 h-4"/>{content.get("shop.labels.add_to_cart")}
+                    <button class=format!("{BTN_OUT} disabled:opacity-50") disabled=out on:click=move |_| add_or_open(cart, &id, has_variants, &slug)>
+                        <Icon d=ic::CART cls="w-4 h-4"/>{if out { content.get("shop.labels.out_of_stock") } else { content.get("shop.labels.add_to_cart") }}
                     </button>
-                    <button class=BTN on:click=move |_| { add_or_open(cart, &id2, has_variants, &slug2); if !has_variants { navigate("/checkout", Default::default()); } }>
+                    <button class=format!("{BTN} disabled:opacity-50") disabled=out on:click=move |_| { add_or_open(cart, &id2, has_variants, &slug2); if !has_variants { navigate("/checkout", Default::default()); } }>
                         <Icon d=ic::CART cls="w-4 h-4"/>{content.get("shop.labels.buy_now")}
                     </button>
                 </div>
@@ -574,8 +574,8 @@ pub fn Footer() -> impl IntoView {
                     <div class="mb-4 [&_span]:text-white"><Logo/></div>
                     <p class="text-sm leading-6">{content.get("global.store.footer_about")}</p>
                     <p class="mt-4 text-sm">{content.get("global.store.address")}</p>
-                    <p class="text-sm">{content.get("global.store.phone")}</p>
-                    <p class="text-sm">{content.get("global.store.email")}</p>
+                    {let phone = content.get("global.store.phone"); (!phone.contains('X')).then(|| view! { <p class="text-sm">{phone}</p> })}
+                    {let email = content.get("global.store.email"); (!email.ends_with(".example")).then(|| view! { <p class="text-sm">{email}</p> })}
                 </div>
                 {cols.into_iter().map(|(h, links)| view! {
                     <div>

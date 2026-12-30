@@ -381,7 +381,7 @@ pub fn default_homepage_sections() -> Vec<HomepageSection> {
 fn category_match(p: &Product, slug: &str) -> bool {
     match slug {
         "all" => true,
-        "offer" => p.original_price > p.price,
+        "offer" => p.has_discount(),
         "organic" | "certified" => p.name.to_lowercase().contains("organic"),
         "combo" => p.combo_deal || p.category == "combo",
         s => p.category == s,

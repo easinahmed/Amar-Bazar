@@ -172,8 +172,9 @@ pub async fn site_pages_list() -> Result<Vec<SitePage>, ServerFnError> {
 }
 
 #[cfg(feature = "ssr")]
-const RESERVED_SLUGS: [&str; 12] = [
+const RESERVED_SLUGS: [&str; 17] = [
     "admin", "api", "products", "combo", "category", "search", "checkout", "login", "account", "track-order", "contact", "wishlist",
+    "forgot-password", "reset-password", "verify-email", "lp", "payment",
 ];
 
 #[server(input = Json)]

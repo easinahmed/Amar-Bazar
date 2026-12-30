@@ -38,7 +38,8 @@ pub const FEE_INSIDE_DHAKA: i64 = 70;
 pub const FEE_OUTSIDE_DHAKA: i64 = 130;
 
 pub fn delivery_fee(district: &str) -> i64 {
-    if district.trim().eq_ignore_ascii_case("dhaka") {
+    let d = district.trim().to_lowercase();
+    if d == "dhaka" || d.starts_with("dhaka ") || d.contains("ঢাকা") {
         FEE_INSIDE_DHAKA
     } else {
         FEE_OUTSIDE_DHAKA
@@ -345,6 +346,10 @@ pub fn normalize_product(p: &mut Product) -> Result<(), String> {
     if p.price < 0 || p.original_price < 0 || p.cost_price < 0 {
         return Err("Prices must be a number of 0 or more".into());
     }
+    if p.original_price > 0 && p.original_price < p.price {
+        return Err("Compare-at price must be higher than the selling price, or 0 for no discount".into());
+    }
+    p.stock = p.stock.max(0);
     let dedup = |imgs: &mut Vec<String>| {
         let mut seen = HashSet::new();
         imgs.retain(|u| !u.trim().is_empty() && seen.insert(u.clone()));
@@ -412,6 +417,9 @@ pub fn normalize_product(p: &mut Product) -> Result<(), String> {
             }
             if v.price < 0 || v.original_price < 0 || v.cost_price < 0 {
                 return Err("Prices must be a number of 0 or more".into());
+            }
+            if v.original_price > 0 && v.original_price < v.price {
+                return Err("Variant compare-at price must be higher than its selling price, or 0".into());
             }
             v.stock = v.stock.max(0);
             dedup(&mut v.images);

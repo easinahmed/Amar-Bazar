@@ -152,7 +152,7 @@ pub fn by_category(all: &[Product], slug: &str) -> Vec<Product> {
     all.iter()
         .filter(|p| match slug {
             "all" => true,
-            "offer" => p.original_price > p.price,
+            "offer" => p.has_discount(),
             "organic" | "certified" => is_organic(p),
             "combo" => p.combo_deal || p.category == "combo",
             s => p.category == s,
@@ -162,12 +162,16 @@ pub fn by_category(all: &[Product], slug: &str) -> Vec<Product> {
 }
 
 pub fn search(all: &[Product], q: &str) -> Vec<Product> {
-    let q = q.trim().to_lowercase();
-    if q.is_empty() {
+    let terms: Vec<String> = q.split_whitespace().map(str::to_lowercase).collect();
+    if terms.is_empty() {
         return vec![];
     }
+    // Every word must match somewhere, like the backend search ("honey 1kg").
     all.iter()
-        .filter(|p| format!("{} {} {} {}", p.name, p.category, p.subcategory, p.brand).to_lowercase().contains(&q))
+        .filter(|p| {
+            let hay = format!("{} {} {} {}", p.name, p.category, p.subcategory, p.brand).to_lowercase();
+            terms.iter().all(|t| hay.contains(t))
+        })
         .cloned()
         .collect()
 }

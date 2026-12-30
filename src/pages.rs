@@ -115,15 +115,19 @@ fn ComboDeals(title: String, combos: Vec<Combo>, fallback: Vec<Product>) -> impl
                     {if combos.is_empty() {
                         fallback.into_iter().take(4).map(|p| {
                             let pct = format!("Save {}%", p.save_pct());
-                            let id = p.id.clone();
+                            let (id, slug) = (p.id.clone(), p.slug.clone());
+                            let (out, has_variants) = (p.stock <= 0, !p.variants.is_empty());
                             view! {
                                 <div class="group relative bg-white p-2">
-                                    {(p.save() > 0).then(|| view! { <span class="absolute left-2 top-2 z-10 bg-green-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">{pct}</span> })}
+                                    {(p.save_pct() > 0).then(|| view! { <span class="absolute left-2 top-2 z-10 bg-green-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">{pct}</span> })}
                                     <span class="absolute right-2 top-2 z-10 bg-brand px-1.5 py-0.5 text-[11px] font-semibold text-white">{content.get("shop.labels.combo_offer")}</span>
                                     <a href=format!("/products/{}", p.slug)><ProductImg p=p.clone() badge=false/></a>
                                     <p class="mt-2 px-1 font-medium">{p.name.clone()}</p>
                                     <div class="px-1"><Price p=p.clone()/></div>
-                                    <button class=format!("{BTN} mt-3 w-full") on:click=move |_| cart.add(&id, 1)>{content.get("shop.labels.add_to_cart")}</button>
+                                    <button class=format!("{BTN} mt-3 w-full disabled:opacity-50") disabled=out
+                                        on:click=move |_| if has_variants { let _ = window().location().set_href(&format!("/products/{slug}")); } else { cart.add(&id, 1) }>
+                                        {if out { content.get("shop.labels.out_of_stock") } else { content.get("shop.labels.add_to_cart") }}
+                                    </button>
                                 </div>
                             }.into_any()
                         }).collect_view().into_any()
@@ -134,7 +138,7 @@ fn ComboDeals(title: String, combos: Vec<Combo>, fallback: Vec<Product>) -> impl
                             let out = c.stock <= 0;
                             view! {
                                 <div class="group relative bg-white p-2">
-                                    {(c.save() > 0).then(|| view! { <span class="absolute left-2 top-2 z-10 bg-green-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">{pct}</span> })}
+                                    {(c.save_pct() > 0).then(|| view! { <span class="absolute left-2 top-2 z-10 bg-green-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">{pct}</span> })}
                                     <span class="absolute right-2 top-2 z-10 bg-brand px-1.5 py-0.5 text-[11px] font-semibold text-white">{content.get("shop.labels.combo_offer")}</span>
                                     <a href=format!("/combo/{}", c.slug)>
                                         <div class="relative grid aspect-square w-full place-items-center overflow-hidden bg-rose-50">
@@ -205,9 +209,9 @@ pub fn HomePage() -> impl IntoView {
                             <SectionHead title=sec.title.clone()/>
                             <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
                                 {catalog.brands().into_iter().take(8).map(|b| view! {
-                                    <div class="flex h-28 items-center justify-center gap-3 border border-gray-200 bg-white text-xl font-bold text-forest">
+                                    <a href=format!("/search?q={}", encode(&b.name)) class="flex h-28 items-center justify-center gap-3 border border-gray-200 bg-white text-xl font-bold text-forest hover:border-brand">
                                         {if b.image.is_empty() { b.name.clone().into_any() } else { view! { <img src=b.image.clone() alt=b.name.clone() class="max-h-20 object-contain"/> }.into_any() }}
-                                    </div>
+                                    </a>
                                 }).collect_view()}
                             </div>
                         </section>
@@ -293,6 +297,10 @@ fn ProductDetail(p: Product, related: Vec<Product>) -> impl IntoView {
         let id = pv.with_value(|p| p.id.clone());
         if needs_choice {
             match variant.get_untracked() {
+                Some(v) if v.stock > 0 && qty.get_untracked() as i64 > v.stock => {
+                    error.set(format!("এই অপশনে স্টকে আছে মাত্র {}টি।", v.stock));
+                    return false;
+                }
                 Some(v) if v.stock > 0 => cart.add(&format!("{id}|{}", v.id), qty.get_untracked()),
                 Some(_) => {
                     error.set("এই অপশনটি স্টকে নেই।".into());
@@ -303,6 +311,12 @@ fn ProductDetail(p: Product, related: Vec<Product>) -> impl IntoView {
                     return false;
                 }
             }
+        } else if pv.with_value(|p| p.stock) <= 0 {
+            error.set("এই পণ্যটি স্টকে নেই।".into());
+            return false;
+        } else if qty.get_untracked() as i64 > pv.with_value(|p| p.stock) {
+            error.set(format!("স্টকে আছে মাত্র {}টি।", pv.with_value(|p| p.stock)));
+            return false;
         } else {
             cart.add(&id, qty.get_untracked());
         }
@@ -365,7 +379,9 @@ fn ProductDetail(p: Product, related: Vec<Product>) -> impl IntoView {
                             let (pr, old) = price();
                             (old > pr).then(|| view! {
                                 <del class="text-lg text-gray-400">{format!("{}.00", tk(old))}</del>
-                                <span class=" bg-green-600 px-1.5 py-0.5 text-xs font-semibold text-white">{format!("Save {}%", (old - pr) * 100 / old)}</span>
+                                {(crate::model::discount_pct(pr, old) > 0).then(|| view! {
+                                    <span class=" bg-green-600 px-1.5 py-0.5 text-xs font-semibold text-white">{format!("Save {}%", crate::model::discount_pct(pr, old))}</span>
+                                })}
                             })
                         }}
                     </div>
@@ -403,12 +419,19 @@ fn ProductDetail(p: Product, related: Vec<Product>) -> impl IntoView {
                             disabled=move || !in_stock()
                             on:click=move |_| if add() { navigate("/checkout", Default::default()) }
                         >{content.get("shop.labels.buy_now").to_uppercase()}</button>
-                        <a href="https://wa.me/8801000000000" target="_blank" rel="noopener" class="flex items-center justify-center gap-2 bg-green-600 py-3 text-sm font-semibold text-white hover:bg-green-700">
-                            <Icon d=ic::CHAT cls="w-4 h-4"/>{content.get("shop.labels.whatsapp_order")}
-                        </a>
-                        <a href="tel:+8801000000000" class="flex items-center justify-center gap-2 bg-indigo-800 py-3 text-sm font-semibold text-white hover:bg-indigo-900">
-                            <Icon d=ic::PHONE cls="w-4 h-4"/>{content.get("shop.labels.call_order")}
-                        </a>
+                        {move || {
+                            // Real shop number from CMS; placeholder default hides both
+                            // buttons instead of sending orders to a fake number.
+                            let digits: String = content.get("global.store.phone").chars().filter(|c| c.is_ascii_digit()).collect();
+                            (digits.len() >= 11).then(|| view! {
+                                <a href=format!("https://wa.me/{digits}") target="_blank" rel="noopener" class="flex items-center justify-center gap-2 bg-green-600 py-3 text-sm font-semibold text-white hover:bg-green-700">
+                                    <Icon d=ic::CHAT cls="w-4 h-4"/>{content.get("shop.labels.whatsapp_order")}
+                                </a>
+                                <a href=format!("tel:+{digits}") class="flex items-center justify-center gap-2 bg-indigo-800 py-3 text-sm font-semibold text-white hover:bg-indigo-900">
+                                    <Icon d=ic::PHONE cls="w-4 h-4"/>{content.get("shop.labels.call_order")}
+                                </a>
+                            })
+                        }}
                     </div>
                     <Show when=move || !error.read().is_empty()><p class="mt-3 text-sm text-red-600" role="alert">{move || error.get()}</p></Show>
                     {(!p.brand.is_empty()).then(|| view! {
@@ -675,7 +698,7 @@ fn ComboDetail(c: Combo) -> impl IntoView {
                         <span class="text-brand">{format!("{}.00", tk(c.price))}</span>
                         {(c.separately_price > c.price).then(|| view! {
                             <del class="text-lg text-gray-400">{format!("{}.00", tk(c.separately_price))}</del>
-                            <span class="bg-green-600 px-1.5 py-0.5 text-xs font-semibold text-white">{format!("Save {} ({}%)", tk(c.save()), c.save_pct())}</span>
+                            <span class="bg-green-600 px-1.5 py-0.5 text-xs font-semibold text-white">{if c.save_pct() > 0 { format!("Save {} ({}%)", tk(c.save()), c.save_pct()) } else { format!("Save {}", tk(c.save())) }}</span>
                         })}
                     </div>
                     {out.then(|| view! { <p class="mt-2 text-sm font-semibold text-red-600">{content.get("shop.labels.out_of_stock")}</p> })}
@@ -734,7 +757,7 @@ fn ComboGrid(combos: Vec<Combo>) -> impl IntoView {
                 let out = c.stock <= 0;
                 view! {
                     <div class="group relative flex flex-col border border-gray-200 bg-white p-2">
-                        {(c.save() > 0).then(|| view! {
+                        {(c.save_pct() > 0).then(|| view! {
                             <span class="absolute right-3 top-3 z-10 bg-green-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">{format!("Save {}%", c.save_pct())}</span>
                         })}
                         <span class="absolute left-3 top-3 z-10 bg-brand px-1.5 py-0.5 text-[11px] font-semibold text-white">{content.get("shop.labels.combo_offer")}</span>
@@ -764,11 +787,16 @@ fn ComboGrid(combos: Vec<Combo>) -> impl IntoView {
 #[component]
 pub fn CategoryPage() -> impl IntoView {
     let params = use_params_map();
+    let query = use_query_map();
     let catalog = use_catalog();
     move || {
         let slug = params.read().get("slug").unwrap_or_default();
-        let name = category_name(&catalog.cats(), &slug);
-        let items = by_category(&catalog.products(), &slug);
+        let sub = query.read().get("sub").unwrap_or_default();
+        let name = if sub.is_empty() { category_name(&catalog.cats(), &slug) } else { sub.clone() };
+        let mut items = by_category(&catalog.products(), &slug);
+        if !sub.is_empty() {
+            items.retain(|p| p.subcategory.eq_ignore_ascii_case(&sub));
+        }
         let combos = if slug == "combo" { catalog.combos() } else { vec![] };
         let total = items.len() + combos.len();
         view! {
@@ -798,6 +826,7 @@ pub fn SearchPage() -> impl IntoView {
         view! {
             <Breadcrumb label=format!("Search: {q}")/>
             <section class="mx-auto max-w-7xl px-4 pb-6">
+                <h1 class="mb-5 text-2xl font-bold">{format!("\u{201c}{q}\u{201d}")} <span class="text-base font-normal text-gray-500">" (" {items.len()} " items)"</span></h1>
                 {if items.is_empty() {
                     view! { <p class="py-20 text-center text-gray-500">{content.get("global.header.no_results")}</p> }.into_any()
                 } else {
@@ -907,9 +936,14 @@ pub fn CheckoutPage() -> impl IntoView {
         if !err.is_empty() {
             return;
         }
+        // Submit exactly the lines the summary shows (stale/deleted lines are
+        // already dropped from lines()/total()).
         let items = cart
-            .items
-            .get()
+            .lines()
+            .into_iter()
+            .map(|(k, _, q)| (k, q))
+            .collect::<Vec<_>>()
+            .into_iter()
             .into_iter()
             .map(|(k, q)| {
                 if let Some(combo_id) = k.strip_prefix("combo:") {
@@ -974,6 +1008,7 @@ pub fn CheckoutPage() -> impl IntoView {
                         <div class="flex justify-between"><span>{content.get("shop.labels.subtotal")}</span><span>{move || tk(cart.total())}</span></div>
                         <div class="flex justify-between"><span>{content.get("shop.labels.delivery")}</span><span>{move || tk(shipping())}</span></div>
                         <Show when=move || { discount() > 0 }><div class="flex justify-between text-green-700"><span>{content.get("shop.labels.discount")}</span><span>"-"{move || tk(discount())}</span></div></Show>
+                        <Show when=move || { !coupon.get().trim().is_empty() && discount() == 0 }><p class="text-xs text-red-600">"এই কুপন কোডটি কাজ করছে না।"</p></Show>
                         <div class="flex justify-between border-t pt-2 text-base font-bold"><span>{content.get("shop.labels.total")}</span><span class="text-brand">{move || tk(cart.total() + shipping() - discount())}</span></div>
                     </div>
                     <div class="mt-4">
@@ -981,7 +1016,7 @@ pub fn CheckoutPage() -> impl IntoView {
                         {move || {
                             let shop = shop.get().and_then(Result::ok).unwrap_or_default();
                             let total = cart.total() + shipping() - discount();
-                            let online_amount = if shop.pay_mode == "delivery_charge" && shipping() > 0 { shipping() } else { total };
+                            let online_amount = if shop.pay_mode == "delivery_charge" && shipping() > 0 { shipping().min(total) } else { total };
                             let mut options: Vec<(String, String, String)> = vec![];
                             if shop.cod_enabled {
                                 options.push(("cash-on-delivery".into(), "ক্যাশ অন ডেলিভারি".into(),
@@ -1085,7 +1120,7 @@ pub fn PaymentResultPage() -> impl IntoView {
                     <label class="block"><span class="mb-1 block text-sm">"অর্ডারের মোবাইল নম্বর"</span>
                         <input class=input type="tel" inputmode="numeric" bind:value=phone placeholder="01XXXXXXXXX"/></label>
                     <div class="flex flex-wrap gap-2">
-                        {move || shop.get().and_then(Result::ok).map(|s| s.gateways).unwrap_or_default().into_iter().map(|g| {
+                        {move || shop.get().and_then(Result::ok).map(|s| s.gateways_for("checkout")).unwrap_or_default().into_iter().map(|g| {
                             let gw = g.gateway.clone();
                             view! {
                                 <button type="button" class=BTN_OUT
@@ -1133,6 +1168,27 @@ pub fn InfoPage(slug: &'static str) -> impl IntoView {
             }.into_any(),
             _ => view! { <NotFound/> }.into_any(),
         }}
+    }
+}
+
+/// Admin-created CMS page at /{slug} (the seeded ones have their own routes above).
+#[component]
+pub fn CmsPage() -> impl IntoView {
+    let params = use_params_map();
+    let catalog = use_catalog();
+    move || {
+        let slug = params.read().get("slug").unwrap_or_default();
+        match catalog.site_page(&slug) {
+            None => view! { <p class="py-20 text-center text-gray-500">"…"</p> }.into_any(),
+            Some(Ok(Some(p))) => view! {
+                <Title text=format!("{} — Amar Bazar", p.title())/>
+                <section class="mx-auto max-w-3xl px-4 py-8">
+                    <h1 class="mb-4 text-3xl font-bold">{p.title().to_string()}</h1>
+                    <div class="bg-white p-5 md:p-8" inner_html=crate::content::render_markdown(p.body())></div>
+                </section>
+            }.into_any(),
+            _ => view! { <NotFound/> }.into_any(),
+        }
     }
 }
 

@@ -28,10 +28,18 @@ services:
       - key: COOKIE_SECURE
         value: "1"
       # Public base URL users actually visit (the Vercel domain), no trailing
-      # slash. Used for emailed links, Google OAuth redirect and payment
-      # callbacks. Set after the Vercel proxy is live, e.g.
-      # https://amar-bazar.vercel.app — then redeploy/restart.
+      # slash. Used for emailed links, Google OAuth redirect_uri and payment
+      # callbacks — must match the domain registered in Google Console:
+      # https://amar-bazar-rust.vercel.app/api/auth/google/callback
       - key: APP_URL
-        sync: false
+        value: https://amar-bazar-rust.vercel.app
       - key: SITE_URL
+        value: https://amar-bazar-rust.vercel.app
+      # Google sign-in: create an OAuth client in Google Console with the
+      # callback above as an authorized redirect URI, then paste both here
+      # in the Render dashboard. Until then the button stays hidden and
+      # /api/auth/google bounces to /login?google=unavailable.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
         sync: false

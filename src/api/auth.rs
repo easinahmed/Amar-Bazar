@@ -44,6 +44,9 @@ pub async fn register(full_name: String, email: String, password: String, phone:
     if password.chars().count() < MIN_PASSWORD {
         return Err(super::err(format!("Password must be at least {MIN_PASSWORD} characters")));
     }
+    if !phone.trim().is_empty() && !valid_mobile(&phone) {
+        return Err(super::err("Enter a valid mobile number (01XXXXXXXXX), or leave it empty"));
+    }
     let users = col::<UserDoc>(USERS);
     if users.find_one(bson::doc! { "email": &email }).await.map_err(super::db_err)?.is_some() {
         return Err(super::err("An account with this email already exists"));
@@ -73,9 +76,12 @@ pub async fn register(full_name: String, email: String, password: String, phone:
 
 #[server(input = Json)]
 pub async fn update_profile(full_name: String, phone: String, address: String) -> Result<PublicUser, ServerFnError> {
-    use crate::rules::clean;
+    use crate::rules::{clean, valid_mobile};
     use crate::server::auth::*;
     use crate::server::db::{col, USERS};
+    if !phone.trim().is_empty() && !valid_mobile(&phone) {
+        return Err(super::err("Enter a valid mobile number (01XXXXXXXXX), or leave it empty"));
+    }
     let mut u = require_user().await?;
     if !full_name.trim().is_empty() {
         u.full_name = clean(&full_name, 100);
@@ -149,14 +155,22 @@ pub async fn google_enabled() -> Result<bool, ServerFnError> {
 
 #[cfg(feature = "ssr")]
 fn public_base() -> String {
-    std::env::var("APP_URL").unwrap_or_default().trim_end_matches('/').to_string()
+    for key in ["APP_URL", "SITE_URL"] {
+        if let Ok(url) = std::env::var(key) {
+            let url = url.trim().trim_end_matches('/');
+            if !url.is_empty() {
+                return url.to_string();
+            }
+        }
+    }
+    String::new()
 }
 
 /// Creates a single-use emailed token (only its SHA-256 hash is stored) and sends
 /// the link. Unconfigured email: the link goes to the server log only, and the
 /// result says so honestly instead of pretending it was emailed.
 #[cfg(feature = "ssr")]
-async fn issue_auth_link(user: &crate::server::auth::UserDoc, kind: &str) -> AuthLinkResult {
+pub(crate) async fn issue_auth_link(user: &crate::server::auth::UserDoc, kind: &str) -> AuthLinkResult {
     use crate::model::AuthToken;
     use crate::server::db::{col, new_id, now_ms, AUTH_TOKENS};
     use sha2::Digest;

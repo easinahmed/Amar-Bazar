@@ -77,9 +77,8 @@ pub async fn list_products(filter: ProductFilter) -> Result<Vec<Product>, Server
     }
     let products = col::<Product>(PRODUCTS);
     let mut find = products.find(q).sort(doc! { "featured": -1, "created_at": -1, "_id": -1 }).skip(filter.skip);
-    if filter.limit > 0 {
-        find = find.limit(filter.limit.min(200));
-    }
+    // Never an unbounded dump: default (storefront catalog) caps at 1000.
+    find = find.limit(if filter.limit > 0 { filter.limit.min(1000) } else { 1000 });
     use futures::TryStreamExt;
     let list: Vec<Product> = find.await.map_err(super::db_err)?.try_collect().await.map_err(super::db_err)?;
     Ok(list.into_iter().map(crate::rules::public_product).collect())

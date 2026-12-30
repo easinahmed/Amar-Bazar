@@ -86,6 +86,17 @@ pub fn WishlistHeart(id: String) -> impl IntoView {
 pub fn WishlistPage() -> impl IntoView {
     let wishlist = use_wishlist();
     let catalog = use_catalog();
+    // Prune ids of deleted/unpublished products once the catalog is in.
+    Effect::new(move |_| {
+        if catalog.products.get().is_some() {
+            let ids = wishlist.0.get_untracked();
+            let kept: Vec<String> = ids.iter().filter(|id| catalog.by_id(id).is_some()).cloned().collect();
+            if kept.len() != ids.len() {
+                wishlist.0.set(kept.clone());
+                persist(&kept);
+            }
+        }
+    });
     let items = move || {
         wishlist
             .0
@@ -99,6 +110,9 @@ pub fn WishlistPage() -> impl IntoView {
         <div class="mx-auto max-w-7xl space-y-4 px-4 py-8">
             <h1 class="text-2xl font-bold">"উইশলিস্ট"</h1>
             {move || {
+                if catalog.products.get().is_none() {
+                    return view! { <p class="py-10 text-center text-gray-500">"…"</p> }.into_any();
+                }
                 let list = items();
                 if list.is_empty() {
                     view! {
